@@ -1,0 +1,16 @@
+# Secrets : jamais dans Git
+.env
+
+# Environnement Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Images et captures : non versionnées (exigé par le sujet)
+donnees/images/
+donnees/captures/
+donnees/commons/
+
+# Fichiers système macOS
+.DS_Store
