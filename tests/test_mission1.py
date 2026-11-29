@@ -1,6 +1,6 @@
 import pytest
 
-from mission1 import ErreurConfig, lire_config, user_agent_wouri, user_agent_commons
+from mission1 import ErreurConfig, lire_config, user_agent_wouri, user_agent_commons, Robots, AdresseInterdite, DELAI_PAR_DEFAUT
 
 ENV_OK = {
     "WOURI_URL": "http://127.0.0.1:8001/",
@@ -43,3 +43,30 @@ def test_user_agents_ascii():
     cfg = lire_config(ENV_OK)
     user_agent_wouri(cfg).encode("ascii")
     user_agent_commons(cfg).encode("ascii")
+
+ROBOTS_TEST = """User-agent: *
+Disallow: /interne/
+Disallow: /admin
+Crawl-delay: 2
+"""
+UA = "VigieWouri/1.0 (+G10; test@example.org)"
+
+
+def test_adresse_autorisee():
+    r = Robots(ROBOTS_TEST, UA)
+    assert r.autorise("http://127.0.0.1:8001/annonces")
+
+
+def test_adresse_interdite():
+    r = Robots(ROBOTS_TEST, UA)
+    assert not r.autorise("http://127.0.0.1:8001/interne/stats")
+    with pytest.raises(AdresseInterdite):
+        r.verifier("http://127.0.0.1:8001/admin")
+
+
+def test_crawl_delay_lu():
+    assert Robots(ROBOTS_TEST, UA).delai() == 2.0
+
+
+def test_delai_par_defaut():
+    assert Robots("User-agent: *\nDisallow:\n", UA).delai() == DELAI_PAR_DEFAUT

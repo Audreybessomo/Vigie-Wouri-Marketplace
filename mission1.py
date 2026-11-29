@@ -4,6 +4,7 @@ Contient les règles communes à tous les composants de la Vigie.
 """
 import os
 from dataclasses import dataclass
+from urllib.robotparser import RobotFileParser
 from typing import Mapping
 
 from dotenv import load_dotenv
@@ -58,3 +59,30 @@ def user_agent_wouri(cfg: Config) -> str:
 def user_agent_commons(cfg: Config) -> str:
     """Format de la politique Wikimedia : nom/version (contact)."""
     return f"VigieWouri/1.0 ({cfg.courriel})"
+
+# ---------------------------------------------------------------
+# 3. robots.txt
+# ---------------------------------------------------------------
+DELAI_PAR_DEFAUT = 1.0  # secondes, si le robots.txt n'impose rien
+
+
+class AdresseInterdite(Exception):
+    """L'adresse est interdite par le robots.txt : elle ne doit pas être demandée."""
+
+
+class Robots:
+    def __init__(self, texte: str, user_agent: str):
+        self._ua = user_agent
+        self._rp = RobotFileParser()
+        self._rp.parse(texte.splitlines())
+
+    def autorise(self, url: str) -> bool:
+        return self._rp.can_fetch(self._ua, url)
+
+    def verifier(self, url: str) -> None:
+        if not self.autorise(url):
+            raise AdresseInterdite(url)
+
+    def delai(self) -> float:
+        d = self._rp.crawl_delay(self._ua)
+        return float(d) if d is not None else DELAI_PAR_DEFAUT
