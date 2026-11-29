@@ -4,6 +4,9 @@ Contient les règles communes à tous les composants de la Vigie.
 """
 import os
 import sqlite3
+import time
+import urllib.error 
+import urllib.request
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
@@ -124,3 +127,92 @@ def enregistrer_requete(conn, source, url, statut, octets, duree_ms) -> None:
          datetime.now(timezone.utc).isoformat(timespec="seconds")),
     )
     conn.commit()
+
+# ---------------------------------------------------------------
+# 5. Le portier : envoi poli des requêtes
+# ---------------------------------------------------------------
+ATTENTE_PAR_DEFAUT = 5.0  # secondes, après un 429/503 sans Retry-After
+STATUTS_A_RETARDER = (429, 503)
+
+
+@dataclass
+class Reponse:
+    statut: int
+    entetes: dict  # clés en minuscules
+    corps: bytes
+
+
+def delai_retry_after(valeur) -> float:
+    """Durée d'attente indiquée par Retry-After, ou 5 s si absent/illisible."""
+    if valeur is None:
+        return ATTENTE_PAR_DEFAUT
+    try:
+        return max(float(valeur), 0.0)
+    except (TypeError, ValueError):
+        return ATTENTE_PAR_DEFAUT  # par exemple une date : on reste prudent
+
+
+def envoyer_urllib(url: str, headers: dict, timeout: float = 30) -> Reponse:
+    """Vraie fonction réseau (bibliothèque standard)."""
+    req = urllib.request.Request(url, headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as rep:
+            return Reponse(
+                rep.status,
+                {k.lower(): v for k, v in rep.headers.items()},
+                rep.read(),
+            )
+    except urllib.error.HTTPError as e:  # 4xx et 5xx
+        return Reponse(
+            e.code,
+            {k.lower(): v for k, v in e.headers.items()},
+            e.read(),
+        )
+
+
+class Portier:
+    def __init__(self, source, user_agent, conn, envoyer=envoyer_urllib,
+                 robots=None, delai=None, dormir=time.sleep,
+                 horloge=time.monotonic):
+        self._source = source
+        self._ua = user_agent
+        self._conn = conn
+        self._envoyer = envoyer
+        self._robots = robots
+        if delai is not None:
+            self._delai = delai
+        elif robots is not None:
+            self._delai = robots.delai()
+        else:
+            self._delai = DELAI_PAR_DEFAUT
+        self._dormir = dormir
+        self._horloge = horloge
+        self._pas_avant = 0.0  # on ne peut pas envoyer avant cet instant
+
+    def requete(self, url: str) -> Reponse:
+        if self._robots is not None:
+            self._robots.verifier(url)  # interdit : rien n'est envoyé
+
+        attente = self._pas_avant - self._horloge()
+        if attente > 0:
+            self._dormir(attente)
+
+        debut = self._horloge()
+        try:
+            rep = self._envoyer(url, {"User-Agent": self._ua})
+        except Exception:
+            duree = int((self._horloge() - debut) * 1000)
+            enregistrer_requete(self._conn, self._source, url, None, None, duree)
+            self._pas_avant = self._horloge() + self._delai
+            raise
+        duree = int((self._horloge() - debut) * 1000)
+        enregistrer_requete(
+            self._conn, self._source, url, rep.statut, len(rep.corps), duree
+        )
+
+        if rep.statut in STATUTS_A_RETARDER:
+            pause = delai_retry_after(rep.entetes.get("retry-after"))
+        else:
+            pause = self._delai
+        self._pas_avant = self._horloge() + pause
+        return rep

@@ -10,6 +10,9 @@ from mission1 import (
     ouvrir_bd,
     user_agent_commons,
     user_agent_wouri,
+    Portier,
+    Reponse,
+    delai_retry_after
 )
 
 ENV_OK = {
@@ -101,3 +104,96 @@ def test_requete_sans_reponse():
     conn = ouvrir_bd(":memory:")
     enregistrer_requete(conn, "wouri", "http://127.0.0.1:8001/", None, None, 15000)
     assert conn.execute("SELECT statut FROM requetes").fetchone() == (None,)
+
+URL = "http://127.0.0.1:8001/annonces"
+
+
+class FauxTemps:
+    """Faux chronomètre : dormir() avance l'heure sans attendre vraiment."""
+
+    def __init__(self):
+        self.t = 0.0
+        self.pauses = []
+
+    def horloge(self):
+        return self.t
+
+    def dormir(self, secondes):
+        self.pauses.append(secondes)
+        self.t += secondes
+
+
+def rep(statut, entetes=None):
+    return Reponse(statut, entetes or {}, b"corps")
+
+
+def faux_envoyeur(reponses):
+    appels = []
+
+    def envoyer(url, headers):
+        appels.append((url, headers))
+        return reponses.pop(0)
+
+    envoyer.appels = appels
+    return envoyer
+
+
+def construire(reponses, robots=None, delai=None):
+    temps = FauxTemps()
+    conn = ouvrir_bd(":memory:")
+    envoyeur = faux_envoyeur(reponses)
+    portier = Portier("wouri", UA, conn, envoyeur, robots=robots, delai=delai,
+                      dormir=temps.dormir, horloge=temps.horloge)
+    return portier, temps, conn, envoyeur
+
+
+def test_adresse_interdite_jamais_demandee():
+    portier, _, conn, envoyeur = construire([], robots=Robots(ROBOTS_TEST, UA))
+    with pytest.raises(AdresseInterdite):
+        portier.requete("http://127.0.0.1:8001/admin")
+    assert envoyeur.appels == []  # aucune requête envoyée
+    assert conn.execute("SELECT COUNT(*) FROM requetes").fetchone() == (0,)
+
+
+def test_user_agent_envoye():
+    portier, _, _, envoyeur = construire([rep(200)], delai=1.0)
+    portier.requete(URL)
+    assert envoyeur.appels[0][1]["User-Agent"] == UA
+
+
+def test_requete_journalisee():
+    portier, _, conn, _ = construire([rep(200)], delai=1.0)
+    portier.requete(URL)
+    ligne = conn.execute("SELECT source, url, statut, octets FROM requetes").fetchone()
+    assert ligne == ("wouri", URL, 200, 5)
+
+
+def test_delai_entre_requetes():
+    portier, temps, _, _ = construire([rep(200), rep(200)], delai=2.0)
+    portier.requete(URL)
+    portier.requete(URL)
+    assert temps.pauses == [2.0]
+
+
+@pytest.mark.parametrize("statut", [429, 503])
+def test_retry_after_respecte(statut):
+    portier, temps, _, _ = construire(
+        [rep(statut, {"retry-after": "7"}), rep(200)], delai=1.0
+    )
+    portier.requete(URL)
+    portier.requete(URL)
+    assert temps.pauses == [7.0]
+
+
+@pytest.mark.parametrize("statut", [429, 503])
+def test_sans_retry_after_attend_5s(statut):
+    portier, temps, _, _ = construire([rep(statut), rep(200)], delai=1.0)
+    portier.requete(URL)
+    portier.requete(URL)
+    assert temps.pauses == [5.0]
+
+
+def test_retry_after_invalide():
+    assert delai_retry_after("3") == 3.0
+    assert delai_retry_after(None) == 5.0
+    assert delai_retry_after("Wed, 21 Oct 2026 07:28:00 GMT") == 5.0    
