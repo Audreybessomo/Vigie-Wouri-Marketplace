@@ -3,7 +3,10 @@
 Contient les règles communes à tous les composants de la Vigie.
 """
 import os
+import sqlite3
+from datetime import datetime, timezone
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.robotparser import RobotFileParser
 from typing import Mapping
 
@@ -86,3 +89,38 @@ class Robots:
     def delai(self) -> float:
         d = self._rp.crawl_delay(self._ua)
         return float(d) if d is not None else DELAI_PAR_DEFAUT
+
+    # ---------------------------------------------------------------
+# 4. Journal des requêtes (base vigie.db)
+# ---------------------------------------------------------------
+CHEMIN_BD = "donnees/vigie.db"
+
+
+def ouvrir_bd(chemin: str = CHEMIN_BD) -> sqlite3.Connection:
+    """Ouvre la base et crée la table requetes si elle n'existe pas."""
+    if chemin != ":memory:":
+        Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(chemin)
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS requetes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source TEXT NOT NULL,
+            url TEXT NOT NULL,
+            statut INTEGER,
+            octets INTEGER,
+            duree_ms INTEGER,
+            date TEXT NOT NULL
+        )"""
+    )
+    conn.commit()
+    return conn
+
+
+def enregistrer_requete(conn, source, url, statut, octets, duree_ms) -> None:
+    conn.execute(
+        "INSERT INTO requetes (source, url, statut, octets, duree_ms, date) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (source, url, statut, octets, duree_ms,
+         datetime.now(timezone.utc).isoformat(timespec="seconds")),
+    )
+    conn.commit()

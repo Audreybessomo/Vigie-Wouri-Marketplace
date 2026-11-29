@@ -1,6 +1,16 @@
 import pytest
 
-from mission1 import ErreurConfig, lire_config, user_agent_wouri, user_agent_commons, Robots, AdresseInterdite, DELAI_PAR_DEFAUT
+from mission1 import (
+    AdresseInterdite,
+    DELAI_PAR_DEFAUT,
+    ErreurConfig,
+    Robots,
+    enregistrer_requete,
+    lire_config,
+    ouvrir_bd,
+    user_agent_commons,
+    user_agent_wouri,
+)
 
 ENV_OK = {
     "WOURI_URL": "http://127.0.0.1:8001/",
@@ -70,3 +80,24 @@ def test_crawl_delay_lu():
 
 def test_delai_par_defaut():
     assert Robots("User-agent: *\nDisallow:\n", UA).delai() == DELAI_PAR_DEFAUT
+
+def test_table_requetes_creee():
+    conn = ouvrir_bd(":memory:")
+    colonnes = [r[1] for r in conn.execute("PRAGMA table_info(requetes)")]
+    for c in ["source", "url", "statut", "octets", "duree_ms", "date"]:
+        assert c in colonnes
+
+
+def test_enregistrer_requete():
+    conn = ouvrir_bd(":memory:")
+    enregistrer_requete(conn, "wouri", "http://127.0.0.1:8001/", 200, 1234, 45)
+    ligne = conn.execute(
+        "SELECT source, url, statut, octets, duree_ms FROM requetes"
+    ).fetchone()
+    assert ligne == ("wouri", "http://127.0.0.1:8001/", 200, 1234, 45)
+
+
+def test_requete_sans_reponse():
+    conn = ouvrir_bd(":memory:")
+    enregistrer_requete(conn, "wouri", "http://127.0.0.1:8001/", None, None, 15000)
+    assert conn.execute("SELECT statut FROM requetes").fetchone() == (None,)
