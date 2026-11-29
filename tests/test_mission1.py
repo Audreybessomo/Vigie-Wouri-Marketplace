@@ -197,3 +197,28 @@ def test_retry_after_invalide():
     assert delai_retry_after("3") == 3.0
     assert delai_retry_after(None) == 5.0
     assert delai_retry_after("Wed, 21 Oct 2026 07:28:00 GMT") == 5.0    
+
+ROBOTS_WOURI = """User-agent: *
+Disallow: /recherche
+Disallow: /images/originaux/
+Crawl-delay: 1
+
+User-agent: GPTBot
+User-agent: CCBot
+Disallow: /
+"""
+BASE = "http://127.0.0.1:8001"
+
+
+def test_robots_wouri_adresses():
+    r = Robots(ROBOTS_WOURI, UA)
+    assert r.autorise(BASE + "/")
+    assert r.autorise(BASE + "/images/miniatures/a.jpg")
+    assert not r.autorise(BASE + "/recherche?q=livre")
+    assert not r.autorise(BASE + "/images/originaux/photo.jpg")
+
+
+def test_robots_wouri_delai_et_groupes():
+    assert Robots(ROBOTS_WOURI, UA).delai() == 1.0
+    # Notre User-Agent relève du groupe *, pas du groupe GPTBot/CCBot.
+    assert not Robots(ROBOTS_WOURI, "GPTBot/1.0").autorise(BASE + "/")
