@@ -1,6 +1,6 @@
 import pytest
 
-from mission1 import ErreurConfig, lire_config
+from mission1 import ErreurConfig, lire_config, user_agent_wouri, user_agent_commons
 
 ENV_OK = {
     "WOURI_URL": "http://127.0.0.1:8001/",
@@ -26,3 +26,20 @@ def test_courriel_invalide():
     env = {**ENV_OK, "VIGIE_COURRIEL": "pas-une-adresse"}
     with pytest.raises(ErreurConfig):
         lire_config(env)
+
+def test_user_agent_wouri():
+    cfg = lire_config(ENV_OK)
+    assert user_agent_wouri(cfg) == "VigieWouri/1.0 (+G10; test@example.org)"
+
+
+def test_user_agent_commons_contient_le_contact():
+    cfg = lire_config(ENV_OK)
+    ua = user_agent_commons(cfg)
+    assert ua.startswith("VigieWouri/")
+    assert "test@example.org" in ua
+
+
+def test_user_agents_ascii():
+    cfg = lire_config(ENV_OK)
+    user_agent_wouri(cfg).encode("ascii")
+    user_agent_commons(cfg).encode("ascii")

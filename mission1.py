@@ -46,3 +46,15 @@ def lire_config(env: Mapping[str, str]) -> Config:
 def charger_config() -> Config:
     load_dotenv()
     return lire_config(os.environ)
+
+# ---------------------------------------------------------------
+# 2. User-Agents
+# ---------------------------------------------------------------
+def user_agent_wouri(cfg: Config) -> str:
+    """Format imposé par le sujet : VigieWouri/1.0 (+CODE_GROUPE; courriel)."""
+    return f"VigieWouri/1.0 (+{cfg.groupe}; {cfg.courriel})"
+
+
+def user_agent_commons(cfg: Config) -> str:
+    """Format de la politique Wikimedia : nom/version (contact)."""
+    return f"VigieWouri/1.0 ({cfg.courriel})"
