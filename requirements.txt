@@ -1,0 +1,12 @@
+# Collecte
+scrapy>=2.20
+playwright>=1.65
+httpx2>=2.13
+python-dotenv>=1.2
+pydantic>=2.13
+# Images : EXIF, empreinte perceptuelle, OCR
+pillow
+imagehash>=4.3
+pytesseract>=0.3
+# Tests
+pytest>=9.0
