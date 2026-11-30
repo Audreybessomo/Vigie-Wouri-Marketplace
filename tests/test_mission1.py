@@ -1,5 +1,5 @@
 import pytest
-
+import asyncio
 from mission1 import (
     AdresseInterdite,
     DELAI_PAR_DEFAUT,
@@ -15,7 +15,9 @@ from mission1 import (
     delai_retry_after,
     ErreurRobots,
     creer_portier_commons,
-    creer_portier_wouri
+    creer_portier_wouri,
+    MAX_SIMULTANEES,
+    creer_limiteur
 )
 
 ENV_OK = {
@@ -268,3 +270,26 @@ def test_portier_commons():
     ua = envoyeur.appels[0][1]["User-Agent"]
     assert "test@example.org" in ua
     assert conn.execute("SELECT source FROM requetes").fetchone() == ("commons",)
+
+def test_limite_commons_au_plus_trois():
+    assert MAX_SIMULTANEES["commons"] <= 3
+
+
+def test_limiteur_jamais_plus_de_trois_en_meme_temps():
+    async def scenario():
+        limiteur = creer_limiteur("commons")
+        actifs = 0
+        pic = 0
+
+        async def tache():
+            nonlocal actifs, pic
+            async with limiteur:
+                actifs += 1
+                pic = max(pic, actifs)
+                await asyncio.sleep(0.01)
+                actifs -= 1
+
+        await asyncio.gather(*(tache() for _ in range(10)))
+        return pic
+
+    assert asyncio.run(scenario()) == 3

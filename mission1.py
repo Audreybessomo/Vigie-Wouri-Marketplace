@@ -7,6 +7,7 @@ import sqlite3
 import time
 import urllib.error 
 import urllib.request
+import asyncio
 from datetime import datetime, timezone
 from dataclasses import dataclass
 from pathlib import Path
@@ -248,3 +249,13 @@ def creer_portier_commons(cfg, conn, envoyer=envoyer_urllib, delai=1.0,
                           dormir=time.sleep, horloge=time.monotonic) -> Portier:
     return Portier("commons", user_agent_commons(cfg), conn, envoyer,
                    delai=delai, dormir=dormir, horloge=horloge)
+
+# ---------------------------------------------------------------
+# 7. Limite de requêtes simultanées (pour le code asynchrone)
+# ---------------------------------------------------------------
+MAX_SIMULTANEES = {"wouri": 2, "commons": 3}  # le sujet impose au plus 3 pour Commons
+
+
+def creer_limiteur(source: str) -> asyncio.Semaphore:
+    """Un limiteur à utiliser avec « async with » autour de chaque requête."""
+    return asyncio.Semaphore(MAX_SIMULTANEES[source])
