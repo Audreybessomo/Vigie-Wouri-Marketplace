@@ -63,7 +63,7 @@ if __name__ == "__main__":
     con = verifier.ouvrir()
     lus = prix_relus(con, reference, args.pretraitement) if args.pretraitement else prix_lus_par_la_vigie(con)
     bons, total, erreurs = taux(reference, lus)
-    print(f"Prétraitement : {args.pretraitement or lecture_prix.PRETRAITEMENT} ; "
+    print(f"Lecture : {args.pretraitement or 'celle de la Vigie (dernière exécution)'} ; "
           f"prix correctement lus : {bons} sur {total} ({bons / total:.0%})" if total else "Référence vide")
     for annonce, attendu, lu in erreurs:
         print(f"  {annonce} : attendu {attendu}, lu {lu}")
