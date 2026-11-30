@@ -3,16 +3,16 @@
 Pour le robot : adresse IP et User-Agent, nombre de requêtes, débit maximal par minute, part des requêtes
 portant sur des images, et nombre d'adresses interdites par le robots.txt qu'il a demandées.
 
-Usage (depuis la racine du dépôt, après cyber/telecharger_journaux.py) :
-    python cyber/robot_14_novembre.py
-    python cyber/robot_14_novembre.py chemin/du/journal.log chemin/du/robots.txt
+Usage (depuis la racine du dépôt, après volet_cyber/telecharger_journaux.py) :
+    python volet_cyber/robot_14_novembre.py
+    python volet_cyber/robot_14_novembre.py chemin/du/journal.log chemin/du/robots.txt
 """
 import sys
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
-from cyber.journal import lire_journal, lire_robots, profils  # noqa: E402
+from volet_cyber.journal import lire_journal, lire_robots, profils  # noqa: E402
 
 JOURNAL = RACINE / "donnees" / "journaux" / "acces-2026-11-14.log"
 ROBOTS = RACINE / "donnees" / "journaux" / "robots.txt"

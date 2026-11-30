@@ -2,7 +2,7 @@
 import pytest
 from PIL import Image
 
-from cyber.nettoyer_metadonnees import nettoyer, nettoyer_dossier
+from volet_cyber.nettoyer_metadonnees import nettoyer, nettoyer_dossier
 
 GPS_INFO = 0x8825  # numéro de l'étiquette EXIF qui contient la position GPS
 

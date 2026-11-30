@@ -10,15 +10,15 @@ vite atteint 104 requêtes par minute, parce que son navigateur charge pour chaq
 les scripts et les photos. À l'inverse, le robot d'indexation (bingbot) ne charge ni style ni script,
 mais il va lentement et respecte le robots.txt. Le robot du 14 novembre cumule les deux signes.
 
-Usage : python cyber/detection.py [journal.log] [robots.txt]
+Usage : python volet_cyber/detection.py [journal.log] [robots.txt]
 """
 import sys
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
-from cyber.journal import lire_journal, lire_robots, profils  # noqa: E402
-from cyber.robot_14_novembre import JOURNAL, ROBOTS, identifier_robot  # noqa: E402
+from volet_cyber.journal import lire_journal, lire_robots, profils  # noqa: E402
+from volet_cyber.robot_14_novembre import JOURNAL, ROBOTS, identifier_robot  # noqa: E402
 
 SEUIL_DEBIT = 60            # requêtes par minute
 SEUIL_SANS_REFERER = 0.9    # part des requêtes sans Referer

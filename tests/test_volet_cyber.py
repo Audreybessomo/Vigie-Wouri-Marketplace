@@ -8,11 +8,11 @@ from pathlib import Path
 
 import httpx2
 
-from cyber.detection import detecter, evaluer, raisons
-from cyber.journal import lire_journal, lire_robots, profils, type_de
-from cyber.photos_gps import photos_gps
-from cyber.robot_14_novembre import analyser, identifier_robot
-from cyber.telecharger_journaux import ClientPoli
+from volet_cyber.detection import detecter, evaluer, raisons
+from volet_cyber.journal import lire_journal, lire_robots, profils, type_de
+from volet_cyber.photos_gps import photos_gps
+from volet_cyber.robot_14_novembre import analyser, identifier_robot
+from volet_cyber.telecharger_journaux import ClientPoli
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JOURNAL, ROBOTS = FIXTURES / "journal_extrait.log", FIXTURES / "robots.txt"
@@ -86,8 +86,8 @@ def test_telechargement_poli_des_journaux(tmp_path):
             return httpx2.Response(200, text='<a href="/espace/journaux/acces-2026-11-14.log">14/11</a>')
         return httpx2.Response(200, text="ligne de journal\n")
 
-    import mission1
-    from cyber.telecharger_journaux import telecharger
+    from m1_collecte import mission1
+    from volet_cyber.telecharger_journaux import telecharger
     cfg = mission1.lire_config({"WOURI_URL": "http://wouri.test", "WOURI_GROUPE": "G99",
                                 "WOURI_MOT_DE_PASSE": "secret", "VIGIE_COURRIEL": "test@example.org"})
     con = mission1.ouvrir_bd(":memory:")

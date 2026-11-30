@@ -5,13 +5,13 @@ Les journaux sont derrière la connexion de l'espace partenaire (« Journaux du 
   /espace/journaux/mes-acces.log          accès du groupe
 Ils sont enregistrés dans donnees/journaux/, avec le robots.txt du site (utile à l'analyse).
 
-Les règles viennent du module commun de la mission 1 (mission1.py) : configuration du .env, User-Agent
+Les règles viennent du module commun de la mission 1 (m1_collecte/mission1.py) : configuration du .env, User-Agent
 du groupe, robots.txt (adresses interdites et Crawl-delay), attente après un 429 ou un 503 (Retry-After,
 5 s au moins s'il manque), et enregistrement de chaque requête dans la table requetes. Le portier de la
 mission 1 n'envoie que des GET sans cookie : la connexion (POST du formulaire, puis cookie de session)
 est donc faite par ce petit client, qui applique ces mêmes règles.
 
-Usage (le site doit tourner) : python cyber/telecharger_journaux.py
+Usage (le site doit tourner) : python volet_cyber/telecharger_journaux.py
 """
 import os
 import re
@@ -23,7 +23,7 @@ import httpx2
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
-import mission1  # noqa: E402  module commun de la mission 1
+from m1_collecte import mission1  # noqa: E402  module commun de la mission 1
 
 DOSSIER = RACINE / "donnees" / "journaux"
 JOURNAUX = "/espace/journaux/"

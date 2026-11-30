@@ -1,6 +1,6 @@
 import pytest
 import asyncio
-from mission1 import (
+from m1_collecte.mission1 import (
     AdresseInterdite,
     DELAI_PAR_DEFAUT,
     ErreurConfig,

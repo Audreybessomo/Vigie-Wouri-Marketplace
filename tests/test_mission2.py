@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mission2 import Annonce, Partenaire, lire_fiche, lire_liste, lire_partenaire
+from m2_collecte.mission2 import Annonce, Partenaire, lire_fiche, lire_liste, lire_partenaire
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JOUR = "2026-11-30"

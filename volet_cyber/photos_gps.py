@@ -3,9 +3,9 @@
 Les métadonnées EXIF sont lues par la mission 4 (table images : annonce, appareil, latitude, longitude).
 La liste donne pour chaque photo : annonce, partenaire, latitude, longitude, appareil. Une position GPS
 dans une photo publiée révèle où elle a été prise (souvent la boutique, ou le domicile du libraire) :
-ces photos doivent passer par cyber/nettoyer_metadonnees.py avant d'être republiées.
+ces photos doivent passer par volet_cyber/nettoyer_metadonnees.py avant d'être republiées.
 
-Usage : python cyber/photos_gps.py   (écrit aussi donnees/photos_gps.csv)
+Usage : python volet_cyber/photos_gps.py   (écrit aussi donnees/photos_gps.csv)
 """
 import csv
 import os

@@ -101,7 +101,7 @@ le site : 70 tests.
 
 ### Photos contenant une position GPS
 
-Commande : `python cyber/photos_gps.py`. Script de nettoyage : `python cyber/nettoyer_metadonnees.py` ;
+Commande : `python volet_cyber/photos_gps.py`. Script de nettoyage : `python volet_cyber/nettoyer_metadonnees.py` ;
 le test `tests/test_nettoyer_metadonnees.py` vérifie qu'aucune métadonnée EXIF ne subsiste.
 
 14 photos d'annonces contiennent une position GPS (EXIF lus par la mission 4) :
@@ -125,7 +125,7 @@ le test `tests/test_nettoyer_metadonnees.py` vérifie qu'aucune métadonnée EXI
 
 ### Le robot du 14 novembre
 
-Commande : `python cyber/robot_14_novembre.py`. Journal : 3 711 lignes, 73 adresses IP.
+Commande : `python volet_cyber/robot_14_novembre.py`. Journal : 3 711 lignes, 73 adresses IP.
 
 | Mesure | Résultat |
 |---|---|
@@ -140,7 +140,7 @@ Commande : `python cyber/robot_14_novembre.py`. Journal : 3 711 lignes, 73 adres
 
 ### Script de détection
 
-Commande : `python cyber/detection.py`. Règle : une adresse est signalée si elle ne se comporte pas comme un
+Commande : `python volet_cyber/detection.py`. Règle : une adresse est signalée si elle ne se comporte pas comme un
 navigateur (aucune feuille de style ni aucun script chargé, ou plus de 90 % de requêtes sans Referer) et si,
 en plus, elle dépasse 60 requêtes par minute ou demande une adresse interdite par le robots.txt.
 
