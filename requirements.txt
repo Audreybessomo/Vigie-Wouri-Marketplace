@@ -3,10 +3,13 @@ scrapy>=2.20
 playwright>=1.65
 httpx2>=2.13
 python-dotenv>=1.2
+requests>=2.34
+beautifulsoup4>=4.15
 pydantic>=2.13
 # Images : EXIF, empreinte perceptuelle, OCR
 pillow
 imagehash>=4.3
+numpy
 pytesseract>=0.3
 # Tests
 pytest>=9.0
