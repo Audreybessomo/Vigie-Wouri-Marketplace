@@ -12,8 +12,11 @@ Les contraintes UNIQUE + « INSERT OR IGNORE / OR REPLACE » évitent les doublo
 relance la Vigie le même jour (exigence de la mission 6).
 """
 import os
-import sqlite3
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from m1_collecte import mission1  # noqa: E402  module commun de la mission 1
  
  
 SCHEMA = """
@@ -52,10 +55,10 @@ CREATE TABLE IF NOT EXISTS statistiques (
  
  
 def ouvrir():
-    # Chemin lu dans le .env (VIGIE_BASE), sinon donnees/vigie.db : à mettre d'accord avec la mission 2
+    # Base commune (VIGIE_BASE, sinon donnees/vigie.db), ouverte par le module commun de la mission 1 :
+    # la table requetes existe donc aussi, pour le journal des requêtes du navigateur.
     chemin = Path(os.environ.get("VIGIE_BASE", "donnees/vigie.db"))
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(chemin)
+    con = mission1.ouvrir_bd(str(chemin))
     con.executescript(SCHEMA)
     return con
  

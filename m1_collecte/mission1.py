@@ -245,6 +245,13 @@ def creer_portier_wouri(cfg, conn, envoyer=envoyer_urllib,
     return portier
 
 
+def lire_robots_wouri(cfg, conn, envoyer=envoyer_urllib) -> Robots:
+    """Le robots.txt de Wouri, lu par une requête polie et journalisée. Sert aux composants qui n'envoient pas
+    leurs requêtes par le portier : le navigateur piloté (mission 3) et le téléchargeur asynchrone (mission 4)
+    l'utilisent pour refuser les adresses interdites et respecter le Crawl-delay."""
+    return creer_portier_wouri(cfg, conn, envoyer)._robots
+
+
 def creer_portier_commons(cfg, conn, envoyer=envoyer_urllib, delai=1.0,
                           dormir=time.sleep, horloge=time.monotonic) -> Portier:
     return Portier("commons", user_agent_commons(cfg), conn, envoyer,
