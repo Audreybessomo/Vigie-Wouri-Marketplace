@@ -1,0 +1,7 @@
+[Unit]
+Description=Sauvegarde quotidienne de la base Vigie
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vigie
+ExecStart=/usr/bin/python3 -m volet_asi.sauvegarde

@@ -1,0 +1,7 @@
+[Unit]
+Description=Alerte si aucune collecte depuis 26 h
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vigie
+ExecStart=/usr/bin/python3 -m volet_asi.alerte --fraicheur 26
