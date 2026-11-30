@@ -12,7 +12,7 @@ section l'indique au lieu de faire échouer le rapport.
 """
 import sqlite3
 import sys
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
@@ -84,6 +84,11 @@ def produire(con, jour=None, execution=None, etapes=(), dossier=DOSSIER_RAPPORTS
     statuts_images = dict(lignes(con, "SELECT statut, COUNT(*) FROM images WHERE annonce IS NOT NULL "
                                       "GROUP BY statut") or [])
     verifs = dict(lignes(con, "SELECT statut, COUNT(*) FROM verifications WHERE date = ? GROUP BY statut", (jour,)) or [])
+    # Requêtes de cette exécution (table requetes de la mission 1, dates en UTC) : la Vigie reste-t-elle polie ?
+    depuis = (datetime.fromisoformat(execution).astimezone(timezone.utc).isoformat(timespec="seconds")
+              if execution else jour)
+    requetes = dict(lignes(con, "SELECT statut, COUNT(*) FROM requetes WHERE date >= ? GROUP BY statut", (depuis,)) or [])
+    economise = nombre(con, "SELECT SUM(octets) FROM images WHERE statut = 'inchangee'") or 0
     md += ["## 1. Volumes traités", "", "| Élément | Nombre |", "|---|---|",
            f"| Annonces collectées | {affiche(nombre(con, 'SELECT COUNT(DISTINCT id) FROM annonces WHERE date_collecte LIKE ?', (jour + '%',)))} |",
            f"| Partenaires | {affiche(nombre(con, 'SELECT COUNT(DISTINCT id) FROM partenaires'))} |",
@@ -91,11 +96,15 @@ def produire(con, jour=None, execution=None, etapes=(), dossier=DOSSIER_RAPPORTS
            f"| Images des annonces téléchargées / inchangées (304) / refusées | "
            f"{statuts_images.get('telechargee', 0)} / {statuts_images.get('inchangee', 0)} / "
            f"{statuts_images.get('refusee', 0) + statuts_images.get('erreur', 0)} |",
+           f"| Images de Wikimedia Commons retenues | {affiche(nombre(con, 'SELECT COUNT(*) FROM commons'))} |",
            f"| Captures du jour | {affiche(nombre(con, 'SELECT COUNT(*) FROM captures WHERE date LIKE ?', (jour + '%',)))} |",
            f"| Prix lus sur les captures : conformes / écarts / illisibles / sans prix saisi | "
            f"{verifs.get('conforme', 0)} / {verifs.get('ecart', 0)} / {verifs.get('illisible', 0)} / "
            f"{verifs.get('prix_saisi_inconnu', 0)} |",
            f"| Jetons de contrôle enregistrés aujourd'hui | {affiche(nombre(con, 'SELECT COUNT(*) FROM controles WHERE jour = ?', (jour,)))} |",
+           f"| Requêtes envoyées par la Vigie : total / réponses 304 / réponses 429 | "
+           f"{sum(requetes.values())} / {requetes.get(304, 0)} / {requetes.get(429, 0)} |",
+           f"| Volume économisé grâce aux réponses 304 | {economise / 1e6:.2f} Mo |",
            ""]
 
     # 2. Annonces signalées, avec leur capture

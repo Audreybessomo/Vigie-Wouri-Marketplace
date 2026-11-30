@@ -5,7 +5,7 @@
     python vigie.py --sans commons --sans journaux    sauter certaines étapes
 
 Les étapes s'enchaînent dans l'ordre : collecte (mission 2), captures et espace partenaire (mission 3),
-téléchargements, analyse des images et Commons (mission 4), lecture des captures (mission 5), journaux
+téléchargements, Commons et analyse des images (mission 4), lecture des captures (mission 5), journaux
 du serveur (volet cyber), puis le rapport. Chaque étape est le programme de la mission concernée, lancé
 dans un processus à part : une étape en échec (ou pas encore écrite) est journalisée et n'interrompt pas
 les suivantes. Durée, statut et message de chaque étape vont dans la table executions et dans le rapport.
@@ -48,10 +48,11 @@ ETAPES = [
           [sys.executable, "m3_rendu/m3_espace_partenaire.py"], "m3_rendu/m3_espace_partenaire.py"),
     Etape("telechargement", "Mission 4 : photos des annonces",
           [sys.executable, "m4_telechargement/telechargeur.py", "--toutes"], "m4_telechargement/telechargeur.py"),
-    Etape("analyse_images", "Mission 4 : empreintes perceptuelles et EXIF",
-          [sys.executable, "m4_telechargement/analyse_images.py"], "m4_telechargement/analyse_images.py"),
     Etape("commons", "Mission 4 : images de Wikimedia Commons",
           [sys.executable, "m4_telechargement/commons.py"], "m4_telechargement/commons.py"),
+    # Après les deux téléchargements : les empreintes et les EXIF couvrent aussi les miniatures de Commons
+    Etape("analyse_images", "Mission 4 : empreintes perceptuelles et EXIF",
+          [sys.executable, "m4_telechargement/analyse_images.py"], "m4_telechargement/analyse_images.py"),
     Etape("lecture", "Mission 5 : lecture des prix sur les captures",
           [sys.executable, "m5_lecture/verifier.py"], "m5_lecture/verifier.py"),
     Etape("journaux", "Volet cyber : journaux du serveur",
