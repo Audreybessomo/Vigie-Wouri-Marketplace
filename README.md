@@ -40,7 +40,7 @@ Dans le dossier du site (hors dépôt) : `groupe.env` contient `WOURI_GROUPE=<co
 | 5 | Mission 4 : empreintes et EXIF | `m4_telechargement/analyse_images.py` |
 | 6 | Mission 4 : Wikimedia Commons | `m4_telechargement/commons.py` |
 | 7 | Mission 5 : lecture des captures | `m5_lecture/verifier.py` |
-| 8 | Volet cyber : journaux du serveur | `cyber/telecharger_journaux.py` |
+| 8 | Volet cyber : journaux du serveur | `volet_cyber/telecharger_journaux.py` |
 | 9 | Mission 6 : rapport | `m6_production/rapport.py` (appelé par `vigie.py`) |
 
 Chaque étape tourne dans un processus à part : une étape en échec, ou pas encore écrite, est notée dans le
@@ -62,10 +62,10 @@ le même jour ; le rapport signale toute table où des lignes seraient en double
 |---|---|
 | `python m5_lecture/taux_reference.py` | taux de prix bien lus sur l'échantillon `m5_lecture/reference.csv` |
 | `python m5_lecture/taux_reference.py --pretraitement binarise` | même mesure avec un autre prétraitement (volet IA) |
-| `python cyber/robot_14_novembre.py` | robot du 14 novembre : IP, User-Agent, débit, images, adresses interdites |
-| `python cyber/detection.py` | règle de détection appliquée au journal, et faux positifs pour plusieurs seuils |
-| `python cyber/photos_gps.py` | photos qui contiennent une position GPS (et `donnees/photos_gps.csv`) |
-| `python cyber/nettoyer_metadonnees.py entree.jpg sortie.jpg` | retire toutes les métadonnées d'une image |
+| `python volet_cyber/robot_14_novembre.py` | robot du 14 novembre : IP, User-Agent, débit, images, adresses interdites |
+| `python volet_cyber/detection.py` | règle de détection appliquée au journal, et faux positifs pour plusieurs seuils |
+| `python volet_cyber/photos_gps.py` | photos qui contiennent une position GPS (et `donnees/photos_gps.csv`) |
+| `python volet_cyber/nettoyer_metadonnees.py entree.jpg sortie.jpg` | retire toutes les métadonnées d'une image |
 
 ## Tests
 

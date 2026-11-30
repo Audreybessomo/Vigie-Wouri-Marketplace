@@ -4,8 +4,8 @@ Les photos des partenaires peuvent contenir des métadonnées EXIF : l'appareil,
 position GPS de la prise de vue. Ce script recopie uniquement les pixels dans une image neuve : les
 métadonnées (EXIF, GPS, XMP, commentaires, profil de couleur) ne sont donc jamais recopiées.
 
-Usage : python -m cyber.nettoyer_metadonnees photo.jpg photo_propre.jpg
-        python -m cyber.nettoyer_metadonnees dossier_photos/ dossier_propre/
+Usage : python -m volet_cyber.nettoyer_metadonnees photo.jpg photo_propre.jpg
+        python -m volet_cyber.nettoyer_metadonnees dossier_photos/ dossier_propre/
 """
 import sys
 from pathlib import Path

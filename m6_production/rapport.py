@@ -17,7 +17,7 @@ from pathlib import Path
 
 RACINE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RACINE))
-from cyber.photos_gps import photos_gps  # noqa: E402
+from volet_cyber.photos_gps import photos_gps  # noqa: E402
 
 DOSSIER_RAPPORTS = RACINE / "rapports"
 LARGEUR_MINIATURE = 320
@@ -132,7 +132,7 @@ def produire(con, jour=None, execution=None, etapes=(), dossier=DOSSIER_RAPPORTS
         md += ["Aucune photo avec une position GPS.", ""]
     else:
         md += [f"{len(gps)} photo(s) révèlent où elles ont été prises : à nettoyer avec "
-               "`cyber/nettoyer_metadonnees.py` avant toute republication.", "",
+               "`volet_cyber/nettoyer_metadonnees.py` avant toute republication.", "",
                "| Annonce | Partenaire | Latitude | Longitude | Appareil |", "|---|---|---|---|---|"]
         md += [f"| {p['annonce']} | {p['partenaire'] or '?'} | {p['latitude']:.5f} | {p['longitude']:.5f} | "
                f"{p['appareil'] or '?'} |" for p in gps]

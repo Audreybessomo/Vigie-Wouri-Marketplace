@@ -55,7 +55,7 @@ ETAPES = [
     Etape("lecture", "Mission 5 : lecture des prix sur les captures",
           [sys.executable, "m5_lecture/verifier.py"], "m5_lecture/verifier.py"),
     Etape("journaux", "Volet cyber : journaux du serveur",
-          [sys.executable, "cyber/telecharger_journaux.py"], "cyber/telecharger_journaux.py"),
+          [sys.executable, "volet_cyber/telecharger_journaux.py"], "volet_cyber/telecharger_journaux.py"),
 ]
 
 SCHEMA = """
@@ -149,7 +149,7 @@ if __name__ == "__main__":
                          help="sauter une étape (option répétable)")
     args = options.parse_args()
     configurer_journal()
-    import mission1  # module commun : on vérifie le .env une fois, avant de lancer quoi que ce soit
+    from m1_collecte import mission1  # module commun : on vérifie le .env une fois, avant de lancer quoi que ce soit
     try:
         mission1.charger_config()
     except mission1.ErreurConfig as erreur:
