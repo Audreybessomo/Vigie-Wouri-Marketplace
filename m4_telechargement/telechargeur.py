@@ -32,6 +32,7 @@ import sqlite3
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
  
 import httpx2
 from dotenv import load_dotenv
@@ -105,12 +106,26 @@ def est_une_image(debut):
  
  
 def nom_fichier(url):
-    return re.sub(r"[^A-Za-z0-9._-]", "_", url.rsplit("/", 1)[-1])
+    """Nom de fichier court et sûr pour Windows.
+ 
+    - on enlève la partie « ?utm_source=... » (urlparse(...).path) ;
+    - on ne garde que lettres, chiffres, point, tiret, souligné ;
+    - si le nom reste long (titres Commons à rallonge), on le remplace par une empreinte de l'URL :
+      Windows refuse les chemins de plus de 260 caractères.
+    """
+    nom = Path(urlparse(url).path).name
+    nom = re.sub(r"[^A-Za-z0-9._-]", "_", nom)
+    if len(nom) > 60:
+        extension = Path(nom).suffix.lower()[:5] or ".jpg"
+        nom = hashlib.sha1(url.encode()).hexdigest()[:20] + extension
+    return nom
  
  
-async def telecharger(client, semaphore, rythme, url, connu):
-    """Télécharge une image. `connu` = ligne déjà en base (pour l'ETag) ou None. Renvoie un dict."""
-    chemin = DOSSIER / nom_fichier(url)
+async def telecharger(client, semaphore, rythme, url, connu, dossier=DOSSIER):
+    """Télécharge une image dans `dossier`. `connu` = ligne déjà en base (pour l'ETag) ou None.
+    Sert aussi pour les miniatures de Commons (commons.py). Renvoie un dict."""
+    dossier.mkdir(parents=True, exist_ok=True)
+    chemin = dossier / nom_fichier(url)
     entetes = {}
     if connu and connu["etag"] and chemin.exists():
         entetes["If-None-Match"] = connu["etag"]         # « je l'ai déjà, ne me la renvoie que si elle a changé »
@@ -159,6 +174,9 @@ async def telecharger(client, semaphore, rythme, url, connu):
             except httpx2.TransportError as e:           # coupure réseau, délai dépassé... : temporaire
                 print(f"  erreur réseau sur {url} ({e.__class__.__name__}), essai {essai}/{ESSAIS}")
                 await asyncio.sleep(5 * essai)
+            except Exception as e:                       # erreur imprévue (disque, nom...) : on note et on
+                return {"url": url, "statut": "erreur",   # passe à l'image suivante, sans tout arrêter
+                        "motif": f"{e.__class__.__name__} : {e}"}
     return {"url": url, "statut": "erreur", "motif": f"échec après {ESSAIS} essais"}
  
  
