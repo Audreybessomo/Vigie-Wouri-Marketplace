@@ -216,3 +216,35 @@ class Portier:
             pause = self._delai
         self._pas_avant = self._horloge() + pause
         return rep
+
+    def definir_robots(self, robots) -> None:
+        """Applique un robots.txt (interdictions et délai) à ce portier."""
+        self._robots = robots
+        self._delai = robots.delai()
+
+# ---------------------------------------------------------------
+# 6. Assemblage : portiers prêts à l'emploi
+# ---------------------------------------------------------------
+class ErreurRobots(Exception):
+    """Le robots.txt n'a pas pu être lu : on ne collecte pas dans le doute."""
+
+
+def creer_portier_wouri(cfg, conn, envoyer=envoyer_urllib,
+                        dormir=time.sleep, horloge=time.monotonic) -> Portier:
+    portier = Portier("wouri", user_agent_wouri(cfg), conn, envoyer,
+                      dormir=dormir, horloge=horloge)
+    rep = portier.requete(cfg.url + "/robots.txt")
+    if rep.statut == 200:
+        texte = rep.corps.decode("utf-8", errors="replace")
+    elif rep.statut == 404:
+        texte = ""  # pas de robots.txt : aucune restriction
+    else:
+        raise ErreurRobots(f"robots.txt illisible (statut {rep.statut})")
+    portier.definir_robots(Robots(texte, user_agent_wouri(cfg)))
+    return portier
+
+
+def creer_portier_commons(cfg, conn, envoyer=envoyer_urllib, delai=1.0,
+                          dormir=time.sleep, horloge=time.monotonic) -> Portier:
+    return Portier("commons", user_agent_commons(cfg), conn, envoyer,
+                   delai=delai, dormir=dormir, horloge=horloge)

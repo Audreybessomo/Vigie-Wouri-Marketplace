@@ -12,7 +12,10 @@ from mission1 import (
     user_agent_wouri,
     Portier,
     Reponse,
-    delai_retry_after
+    delai_retry_after,
+    ErreurRobots,
+    creer_portier_commons,
+    creer_portier_wouri
 )
 
 ENV_OK = {
@@ -222,3 +225,46 @@ def test_robots_wouri_delai_et_groupes():
     assert Robots(ROBOTS_WOURI, UA).delai() == 1.0
     # Notre User-Agent relève du groupe *, pas du groupe GPTBot/CCBot.
     assert not Robots(ROBOTS_WOURI, "GPTBot/1.0").autorise(BASE + "/")
+
+def construire_wouri(reponse_robots):
+    temps = FauxTemps()
+    conn = ouvrir_bd(":memory:")
+    envoyeur = faux_envoyeur([reponse_robots, rep(200)])
+    portier = creer_portier_wouri(lire_config(ENV_OK), conn, envoyeur,
+                                  dormir=temps.dormir, horloge=temps.horloge)
+    return portier, conn, envoyeur
+
+
+def test_assemblage_lit_et_applique_le_robots():
+    portier, conn, envoyeur = construire_wouri(
+        Reponse(200, {}, ROBOTS_WOURI.encode())
+    )
+    assert envoyeur.appels[0][0] == BASE + "/robots.txt"
+    with pytest.raises(AdresseInterdite):
+        portier.requete(BASE + "/recherche?q=livre")
+    assert len(envoyeur.appels) == 1  # la page interdite n'est pas partie
+    portier.requete(BASE + "/")
+    assert len(envoyeur.appels) == 2
+    assert conn.execute("SELECT COUNT(*) FROM requetes").fetchone() == (2,)
+
+
+def test_assemblage_robots_absent_aucune_restriction():
+    portier, _, _ = construire_wouri(rep(404))
+    portier.requete(BASE + "/recherche")  # autorisé : pas de robots.txt
+
+
+def test_assemblage_robots_illisible_refuse_de_demarrer():
+    with pytest.raises(ErreurRobots):
+        construire_wouri(rep(500))
+
+
+def test_portier_commons():
+    temps = FauxTemps()
+    conn = ouvrir_bd(":memory:")
+    envoyeur = faux_envoyeur([rep(200)])
+    portier = creer_portier_commons(lire_config(ENV_OK), conn, envoyeur,
+                                    dormir=temps.dormir, horloge=temps.horloge)
+    portier.requete("https://commons.wikimedia.org/w/api.php")
+    ua = envoyeur.appels[0][1]["User-Agent"]
+    assert "test@example.org" in ua
+    assert conn.execute("SELECT source FROM requetes").fetchone() == ("commons",)
