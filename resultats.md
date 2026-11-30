@@ -218,9 +218,10 @@ seuil 40 bits).
 | A0100 et A0112 | 15 |
 | A0106 et A0125 | 29 |
 
-**Taux de prix correctement lus sur l'échantillon de référence** (`m5_lecture/reference.csv` : 36 annonces,
-dont les 24 à bandeau, prix affiché relevé à la main le 30/11/2026) : **36 sur 36 (100 %)**.
-Le relevé a d'abord donné un seul désaccord (A0096 : 9 500 noté, 19 500 lu par l'OCR) ; la nouvelle
+**Taux de prix correctement lus sur l'échantillon de référence** (`m5_lecture/reference.csv` : 52 annonces,
+dont les 24 à bandeau et les 16 dont la photo ressemble à celle d'une autre annonce, prix affiché relevé à la
+main le 30/11/2026) : **52 sur 52 (100 %)**, avec le prétraitement retenu par le volet IA (binarisation).
+Sur les 36 premières annonces relevées, le relevé a d'abord donné un seul désaccord (A0096 : 9 500 noté, 19 500 lu par l'OCR) ; la nouvelle
 vérification de la capture a montré une erreur de recopie dans le relevé, corrigée en 19 500.
 
 ## Mission 6 : mise en production
@@ -490,7 +491,7 @@ provoquer une alerte ; `installer_cron.sh --retirer` retire les tâches.*
 ## Partie optionnelle : modèle de vision local
 
 Commandes : `python optionnel_vision/vision.py --reference`, puis `python optionnel_vision/comparaison_vision.py`,
-sur l'échantillon de référence (`m5_lecture/reference.csv`, 36 annonces relevées à la main). Images piégées :
+sur l'échantillon de référence (`m5_lecture/reference.csv`, 52 annonces relevées à la main). Images piégées :
 `python optionnel_vision/pieges.py`. Tests : `tests/test_optionnel_vision.py` (7 tests, sans le site ni Ollama).
 
 - **Modèle** : `qwen3-vl:4b` (famille Qwen3-VL, 4,0 milliards de paramètres, quantification Q4_K_M), servi
@@ -506,14 +507,22 @@ sur l'échantillon de référence (`m5_lecture/reference.csv`, 36 annonces relev
 
 | Méthode | Prix bien lus | Taux | Temps moyen par capture |
 |---|---|---|---|
-| Modèle de vision (qwen3-vl:4b) | 35 sur 36 | 97 % | 29,5 s |
-| OCR Tesseract de la Vigie | 36 sur 36 | 100 % | 0,12 s |
+| Modèle de vision (qwen3-vl:4b) | 50 sur 52 | 96 % | 31,6 s |
+| OCR Tesseract de la Vigie | 52 sur 52 | 100 % | 0,21 s |
 
-Seule erreur du modèle : **A0066**. Il avait lu le bon prix (21 000), mais sa réponse s'est arrêtée au milieu
-du JSON (`"bande…`, après 79 s) : la validation l'a rejetée et journalisée, et l'analyse a continué. Sur les
-35 réponses valides, le modèle ne contredit l'OCR sur aucune annonce.
+Les 36 premières annonces ont été analysées en une fois, les 16 ajoutées ensuite à l'échantillon (photos qui
+ressemblent à celle d'une autre annonce) dans un second passage, le même jour et avec le même modèle.
 
-L'OCR est plus juste et environ 250 fois plus rapide : il reste la méthode de la Vigie. Le modèle ne donne
+Les deux erreurs du modèle sont des réponses rejetées, pas des prix mal lus :
+
+- **A0066** : le modèle avait lu le bon prix (21 000), mais sa réponse s'est arrêtée au milieu du JSON
+  (`"bande…`, après 79 s) ;
+- **A0106** : réponse vide après 104 s.
+
+Dans les deux cas, la validation Pydantic a rejeté la réponse, l'a journalisée dans `analyses_vision`, et
+l'analyse a continué. Sur les 50 réponses valides, le modèle ne contredit l'OCR sur aucune annonce.
+
+L'OCR est plus juste et environ 150 fois plus rapide : il reste la méthode de la Vigie. Le modèle ne donne
 qu'un second avis ; un désaccord avec l'OCR est seulement listé, pour un contrôle humain.
 
 ### Images piégées
