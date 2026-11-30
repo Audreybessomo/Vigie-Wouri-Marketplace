@@ -3,7 +3,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from mission2 import Annonce, Partenaire, lire_fiche, lire_liste, lire_partenaire
+from mission1 import ouvrir_bd
+from mission2 import Annonce, Partenaire, lire_fiche, lire_liste, lire_partenaire, Stockage
 
 FIXTURES = Path(__file__).parent / "fixtures"
 JOUR = "2026-11-30"
@@ -61,3 +62,59 @@ def test_annonce_invalide_rejetee():
         Annonce(**{**brut, "isbn": "123"})
     with pytest.raises(ValidationError):
         Annonce(**{**brut, "etat": "cassé"})
+
+def compter(conn, table):
+    return conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+
+
+def stockage():
+    conn = ouvrir_bd(":memory:")
+    return Stockage(conn), conn
+
+
+def test_enregistrer_fiche():
+    s, conn = stockage()
+    brut = lire_fiche(page("fiche_a0001.html"), "/annonce/la-saison-des-tisserands-a0001", JOUR)
+    assert s.enregistrer_fiche(brut) is True
+    assert compter(conn, "annonces") == 1
+    assert compter(conn, "photos") == 3
+    assert compter(conn, "controles") == 1
+
+
+def test_deux_executions_le_meme_jour_sans_doublons():
+    s, conn = stockage()
+    brut = lire_fiche(page("fiche_a0001.html"), "/annonce/la-saison-des-tisserands-a0001", JOUR)
+    s.enregistrer_fiche(brut)
+    s.enregistrer_fiche(brut)
+    assert compter(conn, "annonces") == 1
+    assert compter(conn, "photos") == 3
+    assert compter(conn, "controles") == 1
+
+
+def test_annonce_invalide_rejetee_et_journalisee(caplog):
+    s, conn = stockage()
+    brut = lire_fiche(page("fiche_a0001.html"), "/annonce/x", JOUR)
+    brut["annonce"]["prix"] = -5
+    assert s.enregistrer_fiche(brut) is False
+    assert compter(conn, "annonces") == 0
+    assert "rejetée" in caplog.text
+    assert compter(conn, "controles") == 1  # le jeton a quand même été rencontré
+
+
+def test_enregistrer_partenaire_et_ses_photos():
+    s, conn = stockage()
+    brut = lire_partenaire(page("partenaire_coin_du_lecteur.html"),
+                           "/partenaire/le-coin-du-lecteur", JOUR)
+    assert s.enregistrer_partenaire(brut) is True
+    assert compter(conn, "partenaires") == 1
+    assert compter(conn, "photos_partenaires") == 6
+    assert compter(conn, "photos") == 0  # les photos de ville ne vont pas dans photos
+    assert conn.execute(
+        "SELECT partenaire FROM photos_partenaires LIMIT 1"
+    ).fetchone() == ("P01",)
+
+def test_jeton_de_la_liste_enregistre():
+    s, conn = stockage()
+    liste = lire_liste(page("liste_page1.html"))
+    s.enregistrer_liste(liste, "/annonces/", JOUR)
+    assert conn.execute("SELECT source FROM controles").fetchone() == ("html",)

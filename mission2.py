@@ -4,11 +4,14 @@ Cette première partie ne fait que LIRE des pages HTML déjà téléchargées.
 """
 import json
 import re
+import logging
+import sqlite3
 from datetime import date
 from typing import Literal
+from pathlib import Path
 
 from parsel import Selector
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 
 # ---------------------------------------------------------------
@@ -121,3 +124,135 @@ def lire_partenaire(html: str, url: str, jour: str) -> dict:
         },
         "photos": _photos(sel, ".photos-ville img"),
     }
+
+# ---------------------------------------------------------------
+# 3. Tables, journal des rejets et pipeline
+# ---------------------------------------------------------------
+rejets = logging.getLogger("vigie.rejets")
+
+
+def configurer_journal_rejets(chemin: str = "donnees/rejets.log") -> None:
+    """Écrit les rejets de validation dans un fichier (appelé une fois au démarrage)."""
+    if any(isinstance(h, logging.FileHandler) for h in rejets.handlers):
+        return
+    Path(chemin).parent.mkdir(parents=True, exist_ok=True)
+    h = logging.FileHandler(chemin, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    rejets.addHandler(h)
+
+
+def creer_tables(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS annonces (
+            id TEXT PRIMARY KEY,
+            titre TEXT NOT NULL,
+            auteur TEXT NOT NULL,
+            isbn TEXT NOT NULL,
+            prix INTEGER NOT NULL,
+            etat TEXT NOT NULL,
+            partenaire TEXT NOT NULL,
+            publiee_le TEXT NOT NULL,
+            url TEXT NOT NULL,
+            date_collecte TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS partenaires (
+            id TEXT PRIMARY KEY,
+            nom TEXT NOT NULL,
+            adresse TEXT NOT NULL,
+            depuis TEXT NOT NULL,
+            nb_annonces INTEGER NOT NULL,
+            url TEXT NOT NULL,
+            date_collecte TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS photos (
+    annonce TEXT NOT NULL,
+    url     TEXT NOT NULL,
+    largeur INTEGER,
+    UNIQUE (annonce, url)
+);
+        CREATE TABLE IF NOT EXISTS photos_partenaires (
+    partenaire TEXT NOT NULL,
+    url        TEXT NOT NULL,
+    largeur    INTEGER,
+    UNIQUE (partenaire, url)
+);
+        CREATE TABLE IF NOT EXISTS controles (
+    chemin TEXT NOT NULL,
+    jeton  TEXT NOT NULL,
+    jour   TEXT NOT NULL,
+    source TEXT NOT NULL,
+    UNIQUE (chemin, jour, source)
+);
+        """
+    )
+
+
+class Stockage:
+    """Valide les éléments lus et les enregistre dans vigie.db."""
+
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+        creer_tables(conn)
+
+    def enregistrer_jeton(self, chemin, jeton, jour, source="html") -> None:
+        if not jeton:
+            return
+        self.conn.execute(
+            "INSERT OR REPLACE INTO controles (chemin, jeton, jour, source) "
+            "VALUES (?, ?, ?, ?)",
+            (chemin, jeton, jour, source),
+        )
+        self.conn.commit()
+
+    def enregistrer_liste(self, liste: dict, chemin: str, jour: str) -> None:
+        self.enregistrer_jeton(chemin, liste["jeton"], jour)
+
+    def enregistrer_fiche(self, brut: dict) -> bool:
+        """True si l'annonce est valide et enregistrée, False si elle est rejetée."""
+        donnees = brut["annonce"]
+        # Le jeton est enregistré même si l'annonce est rejetée : il a été rencontré.
+        self.enregistrer_jeton(donnees.get("url"), donnees.get("jeton"),
+                               donnees.get("date_collecte"))
+        try:
+            a = Annonce(**donnees)
+        except ValidationError as e:
+            rejets.warning("Annonce rejetée %s : %s", donnees.get("url"), e)
+            return False
+        self.conn.execute(
+            "INSERT OR REPLACE INTO annonces (id, titre, auteur, isbn, prix, etat, "
+            "partenaire, publiee_le, url, date_collecte) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (a.id, a.titre, a.auteur, a.isbn, a.prix, a.etat, a.partenaire,
+             a.publiee_le.isoformat(), a.url, a.date_collecte),
+        )
+        for url, largeur in brut["photos"]:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO photos (annonce, url, largeur) VALUES (?, ?, ?)",
+                (a.id, url, largeur),
+            )
+        self.conn.commit()
+        return True
+
+    def enregistrer_partenaire(self, brut: dict) -> bool:
+        donnees = brut["partenaire"]
+        self.enregistrer_jeton(donnees.get("url"), donnees.get("jeton"),
+                               donnees.get("date_collecte"))
+        try:
+            p = Partenaire(**donnees)
+        except ValidationError as e:
+            rejets.warning("Partenaire rejeté %s : %s", donnees.get("url"), e)
+            return False
+        self.conn.execute(
+            "INSERT OR REPLACE INTO partenaires (id, nom, adresse, depuis, nb_annonces, "
+            "url, date_collecte) VALUES (?,?,?,?,?,?,?)",
+            (p.id, p.nom, p.adresse, p.depuis.isoformat(), p.nb_annonces, p.url,
+             p.date_collecte),
+        )
+        for url, largeur in brut["photos"]:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO photos_partenaires (partenaire, url, largeur) "
+                "VALUES (?, ?, ?)",
+                (p.id, url, largeur),
+            )
+        self.conn.commit()
+        return True
