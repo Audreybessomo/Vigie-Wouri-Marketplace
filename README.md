@@ -37,8 +37,8 @@ Dans le dossier du site (hors dépôt) : `groupe.env` contient `WOURI_GROUPE=<co
 | 2 | Mission 3 : captures des fiches | `m3_rendu/m3_captures.py --toutes` |
 | 3 | Mission 3 : API du tableau de bord | `m3_rendu/m3_espace_partenaire.py` |
 | 4 | Mission 4 : photos des annonces | `m4_telechargement/telechargeur.py --toutes` |
-| 5 | Mission 4 : empreintes et EXIF | `m4_telechargement/analyse_images.py` |
-| 6 | Mission 4 : Wikimedia Commons | `m4_telechargement/commons.py` |
+| 5 | Mission 4 : Wikimedia Commons | `m4_telechargement/commons.py` |
+| 6 | Mission 4 : empreintes et EXIF (photos des annonces et de Commons) | `m4_telechargement/analyse_images.py` |
 | 7 | Mission 5 : lecture des captures | `m5_lecture/verifier.py` |
 | 8 | Volet cyber : journaux du serveur | `volet_cyber/telecharger_journaux.py` |
 | 9 | Mission 6 : rapport | `m6_production/rapport.py` (appelé par `vigie.py`) |
@@ -62,6 +62,8 @@ le même jour ; le rapport signale toute table où des lignes seraient en double
 |---|---|
 | `python m5_lecture/taux_reference.py` | taux de prix bien lus sur l'échantillon `m5_lecture/reference.csv` |
 | `python m5_lecture/taux_reference.py --pretraitement binarise` | même mesure avec un autre prétraitement (volet IA) |
+| `python volet_ia/comparaison_pretraitements.py` | volet IA : taux de prix bien lus pour chaque prétraitement ; le meilleur est enregistré dans `volet_ia/pretraitement_retenu.json` et utilisé par la Vigie |
+| `python volet_ia/matrice_confusion.py` | volet IA : matrice de confusion, précision et rappel de la détection des annonces suspectes |
 | `python volet_cyber/robot_14_novembre.py` | robot du 14 novembre : IP, User-Agent, débit, images, adresses interdites |
 | `python volet_cyber/detection.py` | règle de détection appliquée au journal, et faux positifs pour plusieurs seuils |
 | `python volet_cyber/photos_gps.py` | photos qui contiennent une position GPS (et `donnees/photos_gps.csv`) |

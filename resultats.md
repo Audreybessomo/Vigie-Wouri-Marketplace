@@ -125,8 +125,9 @@ Commandes : `python m4_telechargement/telechargeur.py --toutes`, `python m4_tele
 | Photos avec position GPS | 14 (liste dans la section volet cybersécurité) |
 | Jetons de contrôle des métadonnées (source `exif`) | 303 |
 
-Aucune réponse 304 ici, car la base était vide. La seconde exécution, avec If-None-Match, est mesurée dans le
-volet ASI.
+Aucune réponse 304 lors de cette exécution, car la base était vide. À la seconde exécution du même jour,
+If-None-Match a été envoyé pour les 303 photos : 303 réponses 304, aucune photo retéléchargée, 22,37 Mo
+économisés (détail dans la section mission 6).
 
 | Appareil (EXIF) | Photos |
 |---|---|
@@ -226,7 +227,7 @@ vérification de la capture a montré une erreur de recopie dans le relevé, cor
 
 Commande : `python vigie.py` (une seule commande). Chaque étape tourne dans un processus à part ; une étape
 en échec est journalisée et n'interrompt pas les suivantes. Les tests (`python -m pytest`) s'exécutent sans
-le site : 86 tests.
+le site : 103 tests.
 
 **Durée de chaque étape** (exécution complète du 30/11/2026, depuis une base vide) :
 
@@ -245,6 +246,27 @@ le site : 86 tests.
 **Journal des requêtes** (table `requetes`) : toutes les missions passent par le module commun de la mission 1
 (User-Agent, robots.txt, Crawl-delay, Retry-After). Sur cette exécution : 1 378 requêtes enregistrées
 (1 346 vers le site, 32 vers l'API Commons), aucune réponse 429.
+
+**Seconde exécution le même jour** (`python vigie.py` sans `--vider`, le 30/11/2026 à 11:08) : 8 étapes
+réussies en 672 s.
+
+| Mesure | 1re exécution (base vide) | 2e exécution |
+|---|---|---|
+| Annonces, photos, captures, vérifications, signalements en base | 149, 909, 149, 149, 25 | identiques : 149, 909, 149, 149, 25 |
+| Lignes en double (contrôle `doublons()` du rapport, sur toutes les clés uniques) | aucune | aucune |
+| Photos des annonces téléchargées / inchangées (304) | 303 / 0 | 0 / 303 |
+| Miniatures Commons téléchargées | 29 | 0 (29 déjà à jour, aucune requête) |
+| Volume reçu du site | 34,1 Mo | 12,0 Mo (22,37 Mo économisés grâce aux 304) |
+| Requêtes vers Commons | 32 | 3 |
+
+Les tables `requetes` et `executions` gardent l'historique : elles s'allongent à chaque exécution, c'est voulu
+(une ligne par requête, une ligne par étape et par exécution). L'étape telechargement dure toujours 302 s : une
+réponse 304 reste une requête, soumise au Crawl-delay d'une seconde.
+
+Cette seconde exécution a révélé un défaut d'ordre : `analyse_images` passait avant `commons`, si bien que les
+29 miniatures de Commons n'étaient analysées (empreinte, EXIF) qu'à l'exécution suivante. L'ordre est corrigé
+dans `vigie.py` : commons, puis analyse_images. Au passage, une miniature de Commons contient elle aussi une
+position GPS (« Calabar chalk.JPG », prise avec un Apple iPad).
 
 ## Volet cybersécurité
 
