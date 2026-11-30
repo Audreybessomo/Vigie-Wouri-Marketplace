@@ -1,7 +1,7 @@
 """Mission 4, pas 2 : empreinte perceptuelle et métadonnées EXIF des images téléchargées.
  
 Pour chaque image de la table images dont le fichier est présent :
-  - empreinte perceptuelle (dHash, 64 bits) : deux photos presque identiques (recadrées,
+  - empreinte perceptuelle (dHash, 256 bits) : deux photos presque identiques (recadrées,
     éclaircies, recompressées) ont des empreintes proches, alors que leurs SHA-256 n'ont
     plus rien à voir. Elle sert à la M5 pour repérer les photos réutilisées ;
   - EXIF : marque et modèle de l'appareil, date de prise de vue, position GPS ;
