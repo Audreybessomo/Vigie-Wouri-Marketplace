@@ -293,3 +293,7 @@ def test_limiteur_jamais_plus_de_trois_en_meme_temps():
         return pic
 
     assert asyncio.run(scenario()) == 3
+
+def test_portier_expose_son_delai():
+    portier, _, _, _ = construire([], delai=2.0)
+    assert portier.delai == 2.0

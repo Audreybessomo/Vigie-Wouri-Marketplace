@@ -222,6 +222,9 @@ class Portier:
         """Applique un robots.txt (interdictions et délai) à ce portier."""
         self._robots = robots
         self._delai = robots.delai()
+    @property
+    def delai(self) -> float:
+        return self._delai
 
 # ---------------------------------------------------------------
 # 6. Assemblage : portiers prêts à l'emploi
