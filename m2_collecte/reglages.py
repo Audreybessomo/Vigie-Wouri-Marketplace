@@ -11,7 +11,7 @@ except mission1.ErreurConfig:
 
 ROBOTSTXT_OBEY = True                       # robots.txt lu avant la première requête, adresses interdites refusées
 DOWNLOAD_DELAY = mission1.DELAI_PAR_DEFAUT  # Crawl-delay: 1 du robots.txt du site
-RANDOMIZE_DOWNLOAD_DELAY = False
+DOWNLOAD_DELAY_JITTER = 0                   # délai fixe de 1 s, sans variation aléatoire
 CONCURRENT_REQUESTS = 1                     # une seule requête à la fois vers le site
 CONCURRENT_REQUESTS_PER_DOMAIN = 1
 AUTOTHROTTLE_ENABLED = False
