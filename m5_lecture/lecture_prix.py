@@ -9,10 +9,12 @@ Le jeton « Contrôle visuel : 0CAA5F73 » n'existe lui aussi que dans le rendu 
 Les captures ont toujours la même mise en page (fenêtre et échelle fixes en mission 3) : on peut
 donc découper des zones fixes. Le bandeau, lui, est repéré par sa couleur jaune.
 """
+import json
 import math
 import re
 import shutil
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageChops, ImageOps
@@ -28,6 +30,9 @@ HAUTEUR_CONTROLE = 70                # bande du bas : « Contrôle visuel : … 
 PRETRAITEMENTS = ("aucun", "agrandi", "binarise", "agrandi_binarise")
 PRETRAITEMENT = "agrandi_binarise"   # pour la page (« Prix : … ») et le contrôle visuel
 METHODES_VIGIE = ("agrandi_binarise", "agrandi", "binarise")  # bandeau : ces trois lectures votent
+RETENU_PAR_LE_VOLET_IA = Path(__file__).resolve().parent.parent / "volet_ia" / "pretraitement_retenu.json"
+if RETENU_PAR_LE_VOLET_IA.exists():  # le volet IA a mesuré le meilleur prétraitement sur l'échantillon de référence
+    METHODES_VIGIE = tuple(json.loads(RETENU_PAR_LE_VOLET_IA.read_text(encoding="utf-8"))["methodes"])
 MODES_TESSERACT = (6, 11)
 AGRANDISSEMENT = 3
 SEUIL_NOIR = 110                     # un pixel plus sombre que ce seuil est considéré comme du texte
@@ -132,10 +137,10 @@ def lire_bandeau(zone, methodes):
     return voter(lectures), lectures
 
 
-def lire_prix_affiche(capture, methode=None):
+def lire_prix_affiche(capture, methode=None, methodes=None):
     """Le prix que voit l'acheteur : {"prix": 11500, "source": "bandeau" | "page" | None, "texte": …}.
     methode : un seul prétraitement (comparaisons du volet IA) ; par défaut, la Vigie en combine trois."""
-    methodes = (methode,) if methode else METHODES_VIGIE
+    methodes = methodes or ((methode,) if methode else METHODES_VIGIE)
     capture = capture.convert("RGB")
     cadre = zone_du_bandeau(capture)
     if cadre:
