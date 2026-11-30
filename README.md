@@ -68,6 +68,19 @@ le même jour ; le rapport signale toute table où des lignes seraient en double
 | `python volet_cyber/detection.py` | règle de détection appliquée au journal, et faux positifs pour plusieurs seuils |
 | `python volet_cyber/photos_gps.py` | photos qui contiennent une position GPS (et `donnees/photos_gps.csv`) |
 | `python volet_cyber/nettoyer_metadonnees.py entree.jpg sortie.jpg` | retire toutes les métadonnées d'une image |
+## Volet ASI (exploitation)
+
+| Commande | Résultat |
+|---|---|
+| `python -m volet_asi.mesures` | durée de chaque étape et volume échangé, par exécution |
+| `python -m volet_asi.inventaire` | nombre et taille des fichiers produits |
+| `python -m volet_asi.economie_304` | après une seconde exécution : réponses 304 et octets économisés |
+| `python -m volet_asi.purge [--appliquer]` | captures de plus de 30 jours et images des annonces retirées |
+| `python -m volet_asi.sauvegarde` | sauvegarde de la base dans `sauvegardes/` (14 gardées) |
+| `python -m volet_asi.alerte --echecs` | alerte si une étape de la dernière exécution a échoué |
+
+Planification : `volet_asi/deploy/` (timers systemd ou crontab, `run_vigie.sh`, rotation des journaux).
+Les alertes par courriel ou webhook se règlent dans `.env` (voir `.env.example`).
 
 ## Tests
 

@@ -15,3 +15,7 @@ donnees/
 
 # Fichiers système macOS
 .DS_Store
+
+# Sauvegardes de la base et journaux de planification (volet ASI)
+sauvegardes/
+logs/

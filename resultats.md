@@ -365,4 +365,75 @@ garantissent pas le même résultat sur d'autres données.
 
 ## Volet ASI
 
-*À compléter (volet ASI : ntamackjoseph).*
+Scripts dans `volet_asi/`, tests dans `tests/test_volet_asi.py` (10 tests, sans le site). Les mesures de la
+première exécution complète (30 novembre 2026) viennent des tables `executions` et `requetes` de
+`donnees/vigie.db` ; celles qui demandent le site ou les fichiers sont marquées *à relever*.
+
+### Durée de chaque étape (`python -m volet_asi.mesures`)
+
+| Étape | Durée |
+|---|---:|
+| collecte (Scrapy) | 172,7 s |
+| captures (Playwright) | 159,8 s |
+| espace_partenaire | 1,7 s |
+| telechargement | 302,5 s |
+| analyse_images | 0,8 s |
+| commons | 15,3 s |
+| lecture (OCR) | 28,3 s |
+| journaux | 5,3 s |
+| **Total** | **686,3 s** |
+
+Le téléchargement domine (44 % du total) : 1 photo par seconde, imposée par le Crawl-delay du robots.txt.
+
+### Volume échangé (table `requetes`)
+
+| Source | Requêtes | Octets reçus |
+|---|---:|---:|
+| wouri | 1 346 | 34 074 973 |
+| commons | 32 | 2 678 633 |
+
+### Fichiers produits (`python -m volet_asi.inventaire`)
+
+| Élément | Nombre | Taille |
+|---|---:|---:|
+| Photos des annonces (images/annonces) | 303 | 22 369 353 o |
+| Images de Commons (images/commons) | 29 | 2 137 500 o |
+| Captures de fiches (captures) | 149 | *à relever* |
+| Miniatures du rapport (rapports/miniatures) | 25 | 1 004 835 o |
+| Base SQLite | 1 | 778 240 o |
+| Rapport Markdown | 1 | 14 004 o |
+
+Les miniatures sont produites par `m6_production/rapport.py` pour les annonces signalées : le rapport
+n'embarque pas les captures complètes (non versionnées).
+
+### Seconde exécution : réponses 304 (`python -m volet_asi.economie_304`)
+
+*À relever : relancer `python vigie.py` sans `--vider`, puis coller ici le tableau produit.*
+
+| Mesure | Valeur |
+|---|---:|
+| Requêtes du run 2 | *à relever* |
+| Réponses 304 (dont images) | *à relever* |
+| Octets économisés | *à relever* |
+| Durée totale du run 2 | *à relever* (`python -m volet_asi.mesures`) |
+
+### Purge (`python -m volet_asi.purge`)
+
+Supprime les captures de plus de 30 jours et, pour les annonces non revues à la dernière collecte, les
+fichiers de `images/annonces`, leurs lignes `images` et `photos` (sinon le téléchargeur les retélécharge). Les
+images de Commons ne sont jamais touchées. Simulation par défaut ; `--appliquer` supprime. Garde-fous : seuls
+`donnees/captures` et `donnees/images` sont autorisés ; si moins de 80 % des annonces ont été revues à la
+dernière collecte, la purge des annonces retirées est ignorée (collecte partielle). Sur la base livrée :
+aucune capture de plus de 30 jours, aucune annonce retirée.
+
+### Exploitation (`volet_asi/deploy/`)
+
+| Besoin | Mise en place |
+|---|---|
+| Exécution planifiée | `vigie.timer` (03:00, `Persistent=true`) ou `crontab.txt` ; `run_vigie.sh` : un seul run à la fois (`flock`), puis purge |
+| Rotation des journaux | `logrotate-vigie` : hebdomadaire, 8 archives compressées, `copytruncate` |
+| Sauvegarde quotidienne | `python -m volet_asi.sauvegarde` (02:30) : API backup de SQLite, `integrity_check`, gzip, 14 copies gardées |
+| Alerte en cas d'échec | `run_vigie.sh` : code de sortie non nul de `vigie.py`, étapes en échec listées depuis `executions`, courriel ou webhook (`.env`) ; `alerte --fraicheur 26` signale l'absence de collecte |
+
+*À relever pour la soutenance : sortie de `systemctl list-timers`, d'un `logrotate -d`, d'une restauration de
+sauvegarde et d'une alerte provoquée en arrêtant le site.*
