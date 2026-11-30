@@ -7,11 +7,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Images et captures : non versionnées (exigé par le sujet)
-donnees/images/
-donnees/captures/
-donnees/commons/
+# Données : seule la base SQLite d'une exécution complète est versionnée (livrable du sujet).
+# Les images et les captures ne sont pas versionnées (exigé par le sujet) ; les journaux du serveur
+# (adresses IP, courriel du groupe), le journal de la Vigie et les bases d'essai restent locaux.
+donnees/*
+!donnees/vigie.db
 
 # Fichiers système macOS
 .DS_Store
-donnees/

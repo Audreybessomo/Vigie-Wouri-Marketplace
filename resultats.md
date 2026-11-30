@@ -30,7 +30,7 @@ prétraitements (agrandi et binarisé, agrandi, binarisé) et deux modes de lect
 souvent l'emporte. Le jeton « Contrôle visuel » du bas de la capture est lu de la même façon ; comme il est
 hexadécimal, les confusions O/0, S/5, I/1 sont corrigées, et une lecture incomplète est rejetée.
 
-**Résultats sur les 149 captures du 30/11/2026** (environ 37 s) :
+**Résultats sur les 149 captures du 30/11/2026** (40 s) :
 
 | Mesure | Résultat |
 |---|---|
@@ -83,19 +83,21 @@ annonce de l'échantillon.*
 
 Commande : `python vigie.py` (une seule commande). Chaque étape tourne dans un processus à part ; une étape
 en échec est journalisée et n'interrompt pas les suivantes. Les tests (`python -m pytest`) s'exécutent sans
-le site : 70 tests.
+le site : 80 tests.
 
-**Durée de chaque étape** (exécutions du 30/11/2026) :
+**Durée de chaque étape** (exécution complète du 30/11/2026, depuis une base vide) :
 
 | Étape | Durée | Volume |
 |---|---|---|
-| captures | 306 s | 149 captures |
+| collecte | 173 s | 149 annonces, 9 partenaires, 909 adresses de photos |
+| captures | 303 s | 149 captures |
 | espace_partenaire | 2 s | statistiques de 149 annonces |
-| telechargement | 303 s | 303 photos |
+| telechargement | 302 s | 303 photos |
 | analyse_images | 1 s | 303 empreintes et EXIF |
-| lecture | 39 s | 149 captures lues |
+| commons | 136 s | 29 images retenues |
+| lecture | 40 s | 149 captures lues |
 | journaux | 5 s | 2 journaux |
-| collecte (mission 2), commons (mission 4) | non mesurée | étapes pas encore prêtes ou non lancées |
+| **total** | **961 s** | exécution complète, code de sortie 0 |
 
 ## Volet cybersécurité
 
@@ -108,20 +110,20 @@ le test `tests/test_nettoyer_metadonnees.py` vérifie qu'aucune métadonnée EXI
 
 | Annonce | Partenaire | Latitude | Longitude | Appareil |
 |---|---|---|---|---|
-| A0017 | à compléter (mission 2) | 4.05486 | 9.76835 | itel S24 |
-| A0026 | à compléter (mission 2) | 3.87101 | 11.49885 | TECNO CAMON 30 |
-| A0033 | à compléter (mission 2) | 4.07401 | 9.78845 | Samsung Galaxy A15 |
-| A0035 | à compléter (mission 2) | 3.84842 | 11.49314 | Infinix HOT 40 |
-| A0042 | à compléter (mission 2) | 5.44920 | 10.40681 | Infinix HOT 40 |
-| A0050 | à compléter (mission 2) | 5.50219 | 10.41794 | Xiaomi Redmi Note 13 |
-| A0059 | à compléter (mission 2) | 3.83745 | 11.47756 | TECNO CAMON 30 |
-| A0075 | à compléter (mission 2) | 3.86568 | 11.48317 | Samsung Galaxy A15 |
-| A0076 | à compléter (mission 2) | 3.85211 | 11.51359 | Infinix HOT 40 |
-| A0101 | à compléter (mission 2) | 5.46038 | 10.44582 | Xiaomi Redmi Note 13 |
-| A0110 | à compléter (mission 2) | 4.05504 | 9.79324 | Apple iPhone 12 |
-| A0112 | à compléter (mission 2) | 4.06031 | 9.74673 | TECNO CAMON 30 |
-| A0122 | à compléter (mission 2) | 4.07135 | 9.75121 | Xiaomi Redmi Note 13 |
-| A0135 | à compléter (mission 2) | 4.05604 | 9.75628 | TECNO CAMON 30 |
+| A0017 | le-grenier-de-la-mifi | 4.05486 | 9.76835 | itel S24 |
+| A0026 | la-case-aux-livres | 3.87101 | 11.49885 | TECNO CAMON 30 |
+| A0033 | le-grenier-de-la-mifi | 4.07401 | 9.78845 | Samsung Galaxy A15 |
+| A0035 | bouquinerie-nde | 3.84842 | 11.49314 | Infinix HOT 40 |
+| A0042 | librairie-des-peuples | 5.44920 | 10.40681 | Infinix HOT 40 |
+| A0050 | librairie-du-plateau | 5.50219 | 10.41794 | Xiaomi Redmi Note 13 |
+| A0059 | la-case-aux-livres | 3.83745 | 11.47756 | TECNO CAMON 30 |
+| A0075 | la-case-aux-livres | 3.86568 | 11.48317 | Samsung Galaxy A15 |
+| A0076 | la-case-aux-livres | 3.85211 | 11.51359 | Infinix HOT 40 |
+| A0101 | librairie-du-plateau | 5.46038 | 10.44582 | Xiaomi Redmi Note 13 |
+| A0110 | les-feuilles-du-wouri | 4.05504 | 9.79324 | Apple iPhone 12 |
+| A0112 | le-coin-du-lecteur | 4.06031 | 9.74673 | TECNO CAMON 30 |
+| A0122 | le-grenier-de-la-mifi | 4.07135 | 9.75121 | Xiaomi Redmi Note 13 |
+| A0135 | les-feuilles-du-wouri | 4.05604 | 9.75628 | TECNO CAMON 30 |
 
 ### Le robot du 14 novembre
 
