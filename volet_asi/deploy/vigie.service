@@ -1,0 +1,8 @@
+[Unit]
+Description=Vigie Wouri : exécution complète
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/vigie
+ExecStart=/opt/vigie/volet_asi/deploy/run_vigie.sh
