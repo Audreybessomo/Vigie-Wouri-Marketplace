@@ -34,13 +34,13 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
  
+import sys
+
 import httpx2
-from dotenv import load_dotenv
- 
-load_dotenv()
-GROUPE = os.environ["WOURI_GROUPE"]
-COURRIEL = os.environ.get("VIGIE_COURRIEL", "")
-USER_AGENT_WOURI = f"VigieWouri/1.0 (+{GROUPE}; {COURRIEL})"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from m1_collecte import mission1  # noqa: E402  module commun de la mission 1 : règles de collecte
+
 CHEMIN_BASE = Path(os.environ.get("VIGIE_BASE", "donnees/vigie.db"))
 DOSSIER = Path("donnees/images/annonces")             # non versionné (.gitignore : donnees/)
  
@@ -70,23 +70,37 @@ CREATE TABLE IF NOT EXISTS images (
  
  
 class Rythme:
-    """Impose un délai minimal entre deux requêtes vers une même source (Crawl-delay).
- 
-    PROVISOIRE : ce rôle revient au module commun de la mission 1. On le remplacera.
-    """
-    def __init__(self, delai):
-        self.delai = delai
+    """Règles de collecte du module commun (mission 1) pour une source :
+    - délai minimal entre deux requêtes (Crawl-delay du robots.txt pour Wouri) ;
+    - adresses interdites par le robots.txt refusées avant d'être demandées ;
+    - chaque requête enregistrée dans la table requetes (mission1.enregistrer_requete)."""
+    def __init__(self, delai, robots=None, con=None, source="wouri"):
+        self.delai, self.robots, self.con, self.source = delai, robots, con, source
         self.verrou = asyncio.Lock()
         self.dernier = 0.0
- 
+
     async def attendre(self):
         async with self.verrou:                         # une seule tâche à la fois calcule son tour
             reste = self.dernier + self.delai - time.monotonic()
             if reste > 0:
                 await asyncio.sleep(reste)
             self.dernier = time.monotonic()
- 
- 
+
+    def autorise(self, url):
+        return self.robots is None or self.robots.autorise(url)
+
+    def journaliser(self, url, statut, octets, depart):
+        if self.con is not None:
+            duree_ms = int((time.monotonic() - depart) * 1000)
+            mission1.enregistrer_requete(self.con, self.source, url, statut, octets, duree_ms)
+
+
+def attente_apres_refus(reponse, essai):
+    """Après un 429 ou un 503 : Retry-After (mission1.delai_retry_after), sinon 5 s, puis de plus en plus."""
+    valeur = reponse.headers.get("Retry-After")
+    return mission1.delai_retry_after(valeur) if valeur else mission1.ATTENTE_PAR_DEFAUT * essai
+
+
 def verifier_entetes(reponse):
     """Contrôles AVANT d'écrire quoi que ce soit sur le disque. Renvoie un motif de refus ou None."""
     type_ = reponse.headers.get("Content-Type", "").split(";")[0].strip()
@@ -130,18 +144,24 @@ async def telecharger(client, semaphore, rythme, url, connu, dossier=DOSSIER):
     if connu and connu["etag"] and chemin.exists():
         entetes["If-None-Match"] = connu["etag"]         # « je l'ai déjà, ne me la renvoie que si elle a changé »
  
+    if not rythme.autorise(url):                         # interdite par le robots.txt : jamais demandée
+        return {"url": url, "statut": "refusee", "motif": "adresse interdite par le robots.txt"}
     for essai in range(1, ESSAIS + 1):
         async with semaphore:                            # au plus N téléchargements en même temps
             await rythme.attendre()
+            depart, statut_http, recus, journalisee = time.monotonic(), None, 0, False
             try:
                 async with client.stream("GET", url, headers=entetes) as rep:
+                    statut_http = rep.status_code
                     if rep.status_code == 304:
                         return {"url": url, "statut": "inchangee", "chemin": chemin.as_posix(),
                                 "etag": connu["etag"], "octets": connu["octets"], "sha256": connu["sha256"],
                                 "type": connu["type"]}
                     if rep.status_code in (429, 503) or rep.status_code >= 500:
-                        attente = int(rep.headers.get("Retry-After", 5 * essai))   # 5 s minimum sinon
-                        print(f"  {rep.status_code} sur {url}, nouvel essai dans {attente} s")
+                        attente = attente_apres_refus(rep, essai)
+                        print(f"  {rep.status_code} sur {url}, nouvel essai dans {attente:.0f} s")
+                        rythme.journaliser(url, rep.status_code, 0, depart)
+                        journalisee = True
                         await asyncio.sleep(attente)
                         continue
                     if rep.status_code != 200:
@@ -164,6 +184,7 @@ async def telecharger(client, semaphore, rythme, url, connu, dossier=DOSSIER):
                                 break
                             sha.update(bloc)
                             f.write(bloc)
+                    recus = octets
                     if not est_une_image(debut) or octets > TAILLE_MAX:
                         temporaire.unlink(missing_ok=True)
                         return {"url": url, "statut": "refusee", "motif": "contenu qui n'est pas une image"}
@@ -173,10 +194,15 @@ async def telecharger(client, semaphore, rythme, url, connu, dossier=DOSSIER):
                             "type": rep.headers.get("Content-Type")}
             except httpx2.TransportError as e:           # coupure réseau, délai dépassé... : temporaire
                 print(f"  erreur réseau sur {url} ({e.__class__.__name__}), essai {essai}/{ESSAIS}")
-                await asyncio.sleep(5 * essai)
+                rythme.journaliser(url, None, 0, depart)
+                journalisee = True
+                await asyncio.sleep(mission1.ATTENTE_PAR_DEFAUT * essai)
             except Exception as e:                       # erreur imprévue (disque, nom...) : on note et on
                 return {"url": url, "statut": "erreur",   # passe à l'image suivante, sans tout arrêter
                         "motif": f"{e.__class__.__name__} : {e}"}
+            finally:
+                if not journalisee:                      # chaque requête va dans la table requetes
+                    rythme.journaliser(url, statut_http, recus, depart)
     return {"url": url, "statut": "erreur", "motif": f"échec après {ESSAIS} essais"}
  
  
@@ -192,18 +218,20 @@ def photos_a_telecharger(con, limite):
  
  
 async def principal(limite):
+    cfg = mission1.charger_config()                      # .env lu et vérifié par le module commun
     DOSSIER.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(CHEMIN_BASE)
+    con = mission1.ouvrir_bd(str(CHEMIN_BASE))           # base commune, avec la table requetes
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
+    robots = mission1.lire_robots_wouri(cfg, con)        # robots.txt lu d'abord, requête journalisée
     a_faire = photos_a_telecharger(con, limite)
     print(f"{len(a_faire)} photos à traiter")
     debut = time.perf_counter()
  
-    semaphore = asyncio.Semaphore(3)
-    rythme = Rythme(1.0)                                 # Crawl-delay: 1 du robots.txt de Wouri
-    limites = httpx2.Limits(max_connections=3)
-    async with httpx2.AsyncClient(headers={"User-Agent": USER_AGENT_WOURI}, timeout=20,
+    semaphore = mission1.creer_limiteur("wouri")         # requêtes simultanées vers Wouri (module commun)
+    rythme = Rythme(robots.delai(), robots, con, "wouri")  # Crawl-delay du robots.txt de Wouri
+    limites = httpx2.Limits(max_connections=mission1.MAX_SIMULTANEES["wouri"])
+    async with httpx2.AsyncClient(headers={"User-Agent": mission1.user_agent_wouri(cfg)}, timeout=20,
                                   limits=limites) as client:
         taches = []
         for ligne in a_faire:

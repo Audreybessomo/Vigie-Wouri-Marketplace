@@ -35,13 +35,10 @@ from pathlib import Path
  
 import httpx2
 from bs4 import BeautifulSoup
-from dotenv import load_dotenv
  
 import telechargeur                                      # même dossier : on réutilise le pas 1
+from telechargeur import mission1                        # module commun de la mission 1 : règles de collecte
  
-load_dotenv()
-COURRIEL = os.environ.get("VIGIE_COURRIEL", "").strip()
-GROUPE = os.environ["WOURI_GROUPE"]
 API = "https://commons.wikimedia.org/w/api.php"
 VILLES = {"Douala": "Category:Douala", "Yaoundé": "Category:Yaoundé", "Bafoussam": "Category:Bafoussam"}
 LARGEUR_MAX = 800                                         # limite du sujet
@@ -93,17 +90,24 @@ def mention_credit(titre, auteur, licence, licence_url, page):
  
  
 # ------------------------------------------------------------------ API Commons
-async def requete_api(client, semaphore, params):
+async def requete_api(client, semaphore, params, con=None):
     """Une requête à l'API, avec les règles de Wikimedia (3 simultanées, Retry-After, 5 s minimum)."""
     for essai in range(1, 5):
         async with semaphore:
+            depart = time.monotonic()
             try:
                 r = await client.get(API, params=params)
             except httpx2.TransportError:
+                if con is not None:
+                    mission1.enregistrer_requete(con, "commons", API, None, 0, int((time.monotonic() - depart) * 1000))
                 await asyncio.sleep(5 * essai)
                 continue
+            if con is not None:
+                mission1.enregistrer_requete(con, "commons", str(r.url), r.status_code, len(r.content),
+                                             int((time.monotonic() - depart) * 1000))
         if r.status_code in (429, 503):
-            attente = int(r.headers.get("Retry-After", 5 * essai))
+            valeur = r.headers.get("Retry-After")
+            attente = mission1.delai_retry_after(valeur) if valeur else mission1.ATTENTE_PAR_DEFAUT * essai
             print(f"  Commons {r.status_code}, pause de {attente} s")
             await asyncio.sleep(attente)
             continue
@@ -112,7 +116,7 @@ async def requete_api(client, semaphore, params):
     raise RuntimeError("API Commons indisponible après 4 essais")
  
  
-async def fichiers_de_la_ville(client, semaphore, ville, categorie, maximum):
+async def fichiers_de_la_ville(client, semaphore, ville, categorie, maximum, con=None):
     """Parcourt la catégorie (et ses sous-catégories directes) en suivant la continuation."""
     trouves, categories, vues = [], [categorie], set()
     while categories and len(trouves) < maximum:
@@ -126,7 +130,7 @@ async def fichiers_de_la_ville(client, semaphore, ville, categorie, maximum):
                   "iiprop": "url|sha1|mime|extmetadata", "iiurlwidth": str(LARGEUR_DEMANDEE)}
         suite = {}
         while len(trouves) < maximum:
-            donnees = await requete_api(client, semaphore, {**params, **suite})
+            donnees = await requete_api(client, semaphore, {**params, **suite}, con)
             for page in donnees.get("query", {}).get("pages", []):
                 if page.get("ns") == 14 and cat == categorie:   # sous-catégorie : explorée ensuite (1 niveau)
                     categories.append(page["title"])
@@ -143,21 +147,23 @@ async def fichiers_de_la_ville(client, semaphore, ville, categorie, maximum):
  
 # ------------------------------------------------------------------ programme
 async def principal(maximum):
-    if not COURRIEL:
-        raise SystemExit("VIGIE_COURRIEL est vide dans .env : Wikimedia exige une adresse de contact réelle.")
-    user_agent = f"VigieWouri/1.0 (TP KEYCE groupe {GROUPE}; {COURRIEL}) httpx2"
+    try:                                                 # .env lu et vérifié par le module commun
+        cfg = mission1.charger_config()
+    except mission1.ErreurConfig as erreur:              # Wikimedia exige une adresse de contact réelle
+        raise SystemExit(str(erreur))
+    user_agent = mission1.user_agent_commons(cfg)        # nom de l'outil, version et contact (module commun)
     DOSSIER.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(CHEMIN_BASE)
+    con = mission1.ouvrir_bd(str(CHEMIN_BASE))          # base commune, avec la table requetes
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
     con.executescript(telechargeur.SCHEMA)
     debut = time.perf_counter()
  
-    semaphore = asyncio.Semaphore(3)                     # règle Wikimedia : au plus 3 requêtes simultanées
+    semaphore = mission1.creer_limiteur("commons")      # règle Wikimedia : au plus 3 requêtes simultanées
     async with httpx2.AsyncClient(headers={"User-Agent": user_agent}, timeout=30, follow_redirects=True,
                                   limits=httpx2.Limits(max_connections=3)) as client:
         # 1. les trois villes en parallèle
-        listes = await asyncio.gather(*(fichiers_de_la_ville(client, semaphore, v, c, maximum)
+        listes = await asyncio.gather(*(fichiers_de_la_ville(client, semaphore, v, c, maximum, con)
                                         for v, c in VILLES.items()))
         fichiers = [f for liste in listes for f in liste]
         print(f"{len(fichiers)} fichiers trouvés en {time.perf_counter() - debut:.1f} s")
@@ -167,7 +173,7 @@ async def principal(maximum):
         print(f"{len(retenus)} retenus (licence autorisée), {len(fichiers) - len(retenus)} écartés")
  
         # 3. miniatures : on saute celles déjà présentes avec le même SHA-1
-        rythme = telechargeur.Rythme(0.5)
+        rythme = telechargeur.Rythme(0.5, None, con, "commons")  # journal des requêtes
         a_telecharger = []
         for f in retenus:
             deja = con.execute("SELECT sha1, chemin FROM commons WHERE fichier = ?", (f["titre"],)).fetchone()

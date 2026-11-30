@@ -12,34 +12,33 @@ Deux temps, comme demandé par le sujet :
 Lancement depuis la racine du dépôt (le site doit tourner) :
     python m3_rendu/m3_espace_partenaire.py
 """
-import os
+import json
+import sys
 from datetime import datetime
+from pathlib import Path
 from urllib.parse import urljoin
- 
+
 import requests
-from dotenv import load_dotenv
 from playwright.sync_api import sync_playwright
- 
-import stockage_m3
- 
-load_dotenv()
-BASE = os.environ.get("WOURI_URL", "http://127.0.0.1:8000")
-GROUPE = os.environ["WOURI_GROUPE"]                     # l'identifiant est le code du groupe
-MOT_DE_PASSE = os.environ["WOURI_MOT_DE_PASSE"]         # jamais écrit dans le code : il est dans .env
-COURRIEL = os.environ.get("VIGIE_COURRIEL", "")
-USER_AGENT = f"VigieWouri/1.0 (+{GROUPE}; {COURRIEL})"
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # stockage_m3 et regles, dans ce dossier
+import regles  # noqa: E402  règles de collecte du module commun (mission 1)
+import stockage_m3  # noqa: E402
+from regles import mission1  # noqa: E402
+
 API = "/espace/api/statistiques"
- 
- 
-def se_connecter():
-    """Connexion avec Playwright ; renvoie les cookies du navigateur."""
+
+
+def se_connecter(cfg, user_agent, robots, con):
+    """Connexion avec Playwright, soumis aux règles de collecte ; renvoie les cookies du navigateur."""
     with sync_playwright() as p:
         navigateur = p.chromium.launch()
-        contexte = navigateur.new_context(user_agent=USER_AGENT, locale="fr-FR")
+        contexte = navigateur.new_context(user_agent=user_agent, locale="fr-FR")
+        regles.appliquer(contexte, robots, con)            # robots.txt et journal des requêtes
         page = contexte.new_page()
-        page.goto(urljoin(BASE, "/espace/connexion"))
-        page.fill("#identifiant", GROUPE)
-        page.fill("#mot_de_passe", MOT_DE_PASSE)
+        page.goto(urljoin(cfg.url, "/espace/connexion"))
+        page.fill("#identifiant", cfg.groupe)
+        page.fill("#mot_de_passe", cfg.mot_de_passe)       # jamais écrit dans le code : il est dans .env
         page.click("button[type=submit]")
         page.wait_for_load_state("networkidle")
         if "/espace/connexion" in page.url:                # renvoyé vers le formulaire = refusé
@@ -48,25 +47,37 @@ def se_connecter():
         cookies = contexte.cookies()
         navigateur.close()
     return cookies
- 
- 
-def rejouer_api(cookies):
-    """Rejoue la requête de l'API avec requests, en réutilisant le cookie de session."""
+
+
+def envoyer_avec_session(cookies):
+    """Fonction d'envoi pour le portier de la mission 1 : la requête part avec le cookie de session du navigateur
+    et l'en-tête X-Requested-With que le JavaScript du tableau de bord envoie (sans lui, l'API répond 400)."""
     session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
     for c in cookies:                                      # on transfère les cookies du navigateur
         session.cookies.set(c["name"], c["value"], domain=c["domain"], path=c["path"])
-    r = session.get(urljoin(BASE, API), headers={"X-Requested-With": "fetch"}, timeout=15)
-    r.raise_for_status()
-    return r.json()
- 
- 
+
+    def envoyer(url, headers):
+        r = session.get(url, headers={**headers, "X-Requested-With": "fetch"}, timeout=15)
+        return mission1.Reponse(r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.content)
+    return envoyer
+
+
+def rejouer_api(cfg, user_agent, robots, con, cookies):
+    """Rejoue directement la requête de l'API, par le portier de la mission 1 (robots.txt, délai, journal)."""
+    portier = mission1.Portier("wouri", user_agent, con, envoyer=envoyer_avec_session(cookies), robots=robots)
+    reponse = portier.requete(urljoin(cfg.url, API))
+    if reponse.statut != 200:
+        raise RuntimeError(f"API des statistiques : statut {reponse.statut}")
+    return json.loads(reponse.corps)
+
+
 def main():
-    cookies = se_connecter()
-    donnees = rejouer_api(cookies)
-    jour = datetime.now().strftime("%Y-%m-%d")
- 
+    cfg, user_agent = regles.configuration()
     con = stockage_m3.ouvrir()
+    robots = mission1.lire_robots_wouri(cfg, con)        # robots.txt lu d'abord, requête journalisée
+    cookies = se_connecter(cfg, user_agent, robots, con)
+    donnees = rejouer_api(cfg, user_agent, robots, con, cookies)
+    jour = datetime.now().strftime("%Y-%m-%d")
     stockage_m3.enregistrer_statistiques(con, donnees["annonces"], donnees["genere_le"], jour)
     stockage_m3.enregistrer_controle(con, API, donnees["controle"], jour, "api")
     con.commit()

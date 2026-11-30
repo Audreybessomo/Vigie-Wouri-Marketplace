@@ -1,7 +1,7 @@
 """Mission 3, pas 1 et 2 : ouvrir chaque fiche comme un acheteur et capturer le bloc de l'annonce.
  
 Ce que fait ce fichier :
-  1. lister les annonces (fonction PROVISOIRE, en attendant la base de la mission 2) ;
+  1. lister les annonces : celles que la mission 2 a collectées (table annonces de la base commune) ;
   2. ouvrir chaque fiche dans Chromium (Playwright), faire défiler la galerie pour que
      le JavaScript charge les autres photos, attendre la fin du rendu ;
   3. capturer le bloc <article class="annonce"> dans donnees/captures/, et calculer son SHA-256 ;
@@ -14,66 +14,40 @@ Lancement depuis la racine du dépôt (le site doit tourner) :
 """
 import argparse
 import hashlib
-import os
 import re
-import time
+import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urljoin
-from urllib.robotparser import RobotFileParser
- 
-import requests
-from bs4 import BeautifulSoup
-from dotenv import load_dotenv
+
 from playwright.sync_api import sync_playwright
- 
-import stockage_m3
- 
-# ------------------------------------------------------------------ configuration (.env)
-load_dotenv()                                   # cherche le .env en remontant : celui de la racine du dépôt
-BASE = os.environ.get("WOURI_URL", "http://127.0.0.1:8000")
-GROUPE = os.environ["WOURI_GROUPE"]             # erreur claire si .env est absent
-COURRIEL = os.environ.get("VIGIE_COURRIEL", "")
-USER_AGENT = f"VigieWouri/1.0 (+{GROUPE}; {COURRIEL})"
- 
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # stockage_m3 et regles, dans ce dossier
+import regles  # noqa: E402  règles de collecte du module commun (mission 1)
+import stockage_m3  # noqa: E402
+from regles import mission1  # noqa: E402
+
+BASE = "http://127.0.0.1:8000"   # remplacée au lancement par l'adresse du .env (module commun)
+
 # Réglages fixes : mêmes valeurs chaque jour pour que les captures soient comparables
 FENETRE = {"width": 1280, "height": 900}
 ECHELLE = 1
 DOSSIER_CAPTURES = Path("donnees/captures")   # non versionné (.gitignore)
- 
- 
-# ------------------------------------------------------------------ PROVISOIRE (remplacé par M1/M2)
-def lister_annonces_provisoire():
-    """Parcourt la pagination et renvoie les adresses des fiches.
- 
-    Provisoire : plus tard, la liste viendra de la base SQLite de la mission 2,
-    et les requêtes passeront par le module commun de la mission 1.
-    On reste poli quand même : robots.txt, Crawl-delay et User-Agent de la Vigie.
-    """
-    robots = RobotFileParser(urljoin(BASE, "/robots.txt"))
-    robots.read()
-    delai = robots.crawl_delay(USER_AGENT) or 1
-    session = requests.Session()
-    session.headers["User-Agent"] = USER_AGENT
- 
-    adresses, page = [], urljoin(BASE, "/annonces/")
-    while page:
-        if not robots.can_fetch(USER_AGENT, page):
-            break
-        r = session.get(page, timeout=15)
-        if r.status_code == 429:                          # trop vite : on attend ce que demande le site
-            time.sleep(int(r.headers.get("Retry-After", 5)))
-            continue
-        r.raise_for_status()
-        soup = BeautifulSoup(r.text, "html.parser")
-        for lien in soup.select("li.carte h2 a"):
-            adresses.append(urljoin(BASE, lien["href"]))
-        suivant = soup.select_one('a[rel="next"]')
-        page = urljoin(BASE, suivant["href"]) if suivant else None
-        time.sleep(delai)
-    return adresses
- 
- 
+
+
+# ------------------------------------------------------------------ annonces de la mission 2
+def annonces_de_la_mission2(con, base):
+    """Adresses des fiches collectées par la mission 2 lors de sa dernière collecte (table annonces)."""
+    try:
+        lignes = con.execute("SELECT url FROM annonces WHERE date_collecte = "
+                             "(SELECT MAX(date_collecte) FROM annonces) ORDER BY id").fetchall()
+    except Exception:  # pas encore de table annonces
+        lignes = []
+    if not lignes:
+        raise SystemExit("Aucune annonce en base : lancer d'abord la mission 2 (scrapy crawl annonces)")
+    return [urljoin(base, url) for (url,) in lignes]
+
+
 # ------------------------------------------------------------------ capture d'une fiche
 def photos_du_rendu(page):
     """Toutes les photos de l'annonce après le rendu JavaScript : src + chaque taille du srcset.
@@ -134,13 +108,17 @@ def main():
     parser.add_argument("--toutes", action="store_true", help="capturer toutes les annonces")
     args = parser.parse_args()
  
+    global BASE
+    cfg, user_agent = regles.configuration()
+    BASE = cfg.url
     DOSSIER_CAPTURES.mkdir(parents=True, exist_ok=True)
-    adresses = lister_annonces_provisoire()
-    print(f"{len(adresses)} annonces trouvées")
+    con = stockage_m3.ouvrir()
+    robots = mission1.lire_robots_wouri(cfg, con)       # robots.txt lu d'abord, requête journalisée
+    rythme = regles.Rythme(robots.delai())               # Crawl-delay entre deux pages
+    adresses = annonces_de_la_mission2(con, BASE)
+    print(f"{len(adresses)} annonces collectées par la mission 2")
     if not args.toutes:
         adresses = adresses[:3]
- 
-    con = stockage_m3.ouvrir()
     jour = datetime.now().strftime("%Y-%m-%d")
     jetons_api = []                                     # rempli par l'écouteur ci-dessous
  
@@ -156,11 +134,13 @@ def main():
     with sync_playwright() as p:
         navigateur = p.chromium.launch()
         contexte = navigateur.new_context(viewport=FENETRE, device_scale_factor=ECHELLE,
-                                          user_agent=USER_AGENT, locale="fr-FR")
+                                          user_agent=user_agent, locale="fr-FR")
+        regles.appliquer(contexte, robots, con)          # robots.txt et journal des requêtes
         page = contexte.new_page()
         page.on("response", ecouter)
         nom_navigateur = f"chromium {navigateur.version}"
         for url in adresses:
+            rythme.patienter()                            # Crawl-delay du robots.txt
             try:
                 res = capturer(page, url, jetons_api)
                 res["navigateur"] = nom_navigateur
@@ -175,7 +155,6 @@ def main():
                       f"{len(res['photos'])} photos", f"jeton {res['jeton_html']}")
             except Exception as e:                        # une fiche en échec n'arrête pas les autres
                 print("ÉCHEC", url, e)
-            time.sleep(1)                                 # Crawl-delay du robots.txt
         navigateur.close()
     con.close()
  
