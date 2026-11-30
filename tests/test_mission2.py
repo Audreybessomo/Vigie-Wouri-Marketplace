@@ -6,6 +6,13 @@ from pydantic import ValidationError
 from mission1 import ouvrir_bd
 from mission2 import Annonce, Partenaire, lire_fiche, lire_liste, lire_partenaire, Stockage
 
+import asyncio
+
+from scrapy.http import HtmlResponse, Request
+
+import mission2
+from mission1 import Config
+from mission2 import MiddlewareJournal, PipelineStockage, SpiderWouri
 FIXTURES = Path(__file__).parent / "fixtures"
 JOUR = "2026-11-30"
 
@@ -118,3 +125,45 @@ def test_jeton_de_la_liste_enregistre():
     liste = lire_liste(page("liste_page1.html"))
     s.enregistrer_liste(liste, "/annonces/", JOUR)
     assert conn.execute("SELECT source FROM controles").fetchone() == ("html",)
+
+CFG = Config(url="http://127.0.0.1:8001", groupe="G10",
+             mot_de_passe="x", courriel="test@example.org")
+
+
+def test_spider_liste_suit_fiches_et_pagination():
+    spider = SpiderWouri(cfg=CFG, jour=JOUR)
+    url = CFG.url + "/annonces/"
+    reponse = HtmlResponse(url, body=page("liste_page1.html").encode("utf-8"),
+                           encoding="utf-8")
+    sorties = list(spider.parse_liste(reponse))
+    items = [s for s in sorties if isinstance(s, dict)]
+    requetes = [s for s in sorties if isinstance(s, Request)]
+    assert items[0]["type"] == "liste"
+    assert len(requetes) == 13  # 12 fiches + la page suivante
+    assert requetes[-1].url == CFG.url + "/annonces/?page=2"
+
+
+def test_pipeline_enregistre_une_fiche():
+    conn = ouvrir_bd(":memory:")
+    pipeline = PipelineStockage(conn)
+    brut = lire_fiche(page("fiche_a0001.html"), "/annonce/la-saison-des-tisserands-a0001", JOUR)
+    pipeline.process_item({"type": "fiche", "brut": brut})
+    assert compter(conn, "annonces") == 1
+
+
+def test_middleware_429_respecte_retry_after(monkeypatch):
+    pauses = []
+
+    async def faux_sleep(secondes):
+        pauses.append(secondes)
+
+    monkeypatch.setattr(mission2.asyncio, "sleep", faux_sleep)
+    mw = MiddlewareJournal(ouvrir_bd(":memory:"))
+    requete = Request(CFG.url + "/annonces/")
+    reponse = HtmlResponse(requete.url, status=429, headers={"Retry-After": "7"},
+                           body=b"", request=requete)
+    suite = asyncio.run(mw.process_response(requete, reponse))
+    assert pauses == [7.0]
+    assert isinstance(suite, Request)
+    assert suite.meta["essais_vigie"] == 1
+    assert mw.conn.execute("SELECT statut FROM requetes").fetchone() == (429,)

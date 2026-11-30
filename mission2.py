@@ -6,9 +6,21 @@ import json
 import re
 import logging
 import sqlite3
+import asyncio
+
+import scrapy
+from scrapy.crawler import CrawlerProcess
 from datetime import date
 from typing import Literal
 from pathlib import Path
+from mission1 import (
+    charger_config,
+    creer_portier_wouri,
+    delai_retry_after,
+    enregistrer_requete,
+    ouvrir_bd,
+    user_agent_wouri,
+)
 
 from parsel import Selector
 from pydantic import BaseModel, Field, ValidationError
@@ -256,3 +268,125 @@ class Stockage:
             )
         self.conn.commit()
         return True
+
+# ---------------------------------------------------------------
+# 4. Collecte avec Scrapy
+# ---------------------------------------------------------------
+MAX_ESSAIS = 3
+
+
+def reglages(cfg, delai: float) -> dict:
+    return {
+        "USER_AGENT": user_agent_wouri(cfg),
+        "ROBOTSTXT_OBEY": True,
+        "CONCURRENT_REQUESTS": 1,
+        "DOWNLOAD_DELAY": delai,
+        "RANDOMIZE_DOWNLOAD_DELAY": False,
+        "DOWNLOAD_TIMEOUT": 30,
+        "RETRY_ENABLED": False,
+        "COOKIES_ENABLED": False,
+        "TELNETCONSOLE_ENABLED": False,
+        "TWISTED_REACTOR": "twisted.internet.asyncioreactor.AsyncioSelectorReactor",
+        "DOWNLOADER_MIDDLEWARES": {"mission2.MiddlewareJournal": 543},
+        "ITEM_PIPELINES": {"mission2.PipelineStockage": 300},
+        "LOG_LEVEL": "INFO",
+    }
+
+
+class MiddlewareJournal:
+    """Journalise chaque requête dans `requetes` et respecte Retry-After (429/503)."""
+
+    def __init__(self, conn=None):
+        self.conn = conn if conn is not None else ouvrir_bd()
+
+    async def process_response(self, request, response, spider=None):
+        duree = int(request.meta.get("download_latency", 0) * 1000)
+        enregistrer_requete(self.conn, "wouri", response.url, response.status,
+                            len(response.body), duree)
+        if response.status in (429, 503):
+            essais = request.meta.get("essais_vigie", 0)
+            if essais < MAX_ESSAIS:
+                valeur = response.headers.get("Retry-After")
+                await asyncio.sleep(delai_retry_after(valeur.decode() if valeur else None))
+                nouvelle = request.copy()
+                nouvelle.dont_filter = True
+                nouvelle.meta["essais_vigie"] = essais + 1
+                return nouvelle
+        return response
+
+    def process_exception(self, request, exception, spider=None):
+        enregistrer_requete(self.conn, "wouri", request.url, None, None, 0)
+        return None
+
+
+class PipelineStockage:
+    """Valide les éléments produits par le spider et les enregistre dans vigie.db."""
+
+    def __init__(self, conn=None):
+        self.stockage = Stockage(conn) if conn is not None else None
+
+    def open_spider(self, spider=None):
+        if self.stockage is None:
+            self.stockage = Stockage(ouvrir_bd())
+
+    def process_item(self, item, spider=None):
+        genre = item["type"]
+        if genre == "liste":
+            self.stockage.enregistrer_liste(item["liste"], item["chemin"], item["jour"])
+        elif genre == "fiche":
+            self.stockage.enregistrer_fiche(item["brut"])
+        elif genre == "partenaire":
+            self.stockage.enregistrer_partenaire(item["brut"])
+        return item
+
+
+class SpiderWouri(scrapy.Spider):
+    name = "wouri"
+
+    def __init__(self, cfg, jour, **kwargs):
+        super().__init__(**kwargs)
+        self.cfg = cfg
+        self.jour = jour
+
+    def chemin(self, response) -> str:
+        return response.url.replace(self.cfg.url, "")
+
+    async def start(self):
+        yield scrapy.Request(self.cfg.url + "/annonces/", callback=self.parse_liste)
+        yield scrapy.Request(self.cfg.url + "/partenaires/", callback=self.parse_partenaires)
+
+    def parse_liste(self, response):
+        liste = lire_liste(response.text)
+        yield {"type": "liste", "liste": liste,
+               "chemin": self.chemin(response), "jour": self.jour}
+        for a in liste["annonces"]:
+            yield response.follow(a["url"], callback=self.parse_fiche)
+        if liste["suivante"]:
+            yield response.follow(liste["suivante"], callback=self.parse_liste)
+
+    def parse_fiche(self, response):
+        yield {"type": "fiche",
+               "brut": lire_fiche(response.text, self.chemin(response), self.jour)}
+
+    def parse_partenaires(self, response):
+        yield {"type": "liste", "liste": {"jeton": _jeton(response)},
+               "chemin": self.chemin(response), "jour": self.jour}
+        for href in response.css("ul.partenaires a::attr(href)").getall():
+            yield response.follow(href, callback=self.parse_partenaire)
+
+    def parse_partenaire(self, response):
+        yield {"type": "partenaire",
+               "brut": lire_partenaire(response.text, self.chemin(response), self.jour)}
+
+
+def lancer() -> None:
+    cfg = charger_config()
+    configurer_journal_rejets()
+    portier = creer_portier_wouri(cfg, ouvrir_bd())  # lit le robots.txt (requête journalisée)
+    process = CrawlerProcess(reglages(cfg, portier.delai))
+    process.crawl(SpiderWouri, cfg=cfg, jour=date.today().isoformat())
+    process.start()
+
+
+if __name__ == "__main__":
+    lancer()
