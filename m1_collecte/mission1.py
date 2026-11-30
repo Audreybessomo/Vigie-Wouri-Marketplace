@@ -1,6 +1,31 @@
 """Mission 1 : module de collecte responsable.
 
-Contient les règles communes à tous les composants de la Vigie.
+Contient les règles communes à tous les composants de la Vigie : aucun composant ne contacte Wouri ou
+Wikimedia Commons sans passer par lui.
+
+Ce que le module fournit
+  - configuration : charger_config() lit le .env (WOURI_URL, WOURI_GROUPE, WOURI_MOT_DE_PASSE, VIGIE_COURRIEL) ;
+  - User-Agent : user_agent_wouri() « VigieWouri/1.0 (+CODE_GROUPE; courriel) », user_agent_commons() ;
+  - robots.txt : Robots, lire_robots_wouri() (adresses interdites, Crawl-delay ; DELAI_PAR_DEFAUT sinon) ;
+  - 429 et 503 : delai_retry_after(), ATTENTE_PAR_DEFAUT (5 s sans Retry-After), STATUTS_A_RETARDER ;
+  - requêtes simultanées : MAX_SIMULTANEES (Wouri 2, Commons 3), creer_limiteur() ;
+  - journal : ouvrir_bd(), enregistrer_requete() -> table requetes(source, url, statut, octets, duree_ms, date) ;
+  - Portier : envoie une requête en appliquant toutes ces règles (creer_portier_wouri, creer_portier_commons).
+
+Qui l'utilise
+  - vigie.py (mission 6) : charger_config(), pour vérifier le .env une fois avant de lancer les étapes ;
+  - m2_collecte/ (Scrapy) : reglages.py (User-Agent, Crawl-delay), intermediaires.py (Retry-After, 429/503,
+    journal des requêtes), pipelines.py (base), araignee.py (adresse du site) ;
+  - m3_rendu/ (Playwright) : regles.py (User-Agent, adresses interdites bloquées, journal des requêtes du
+    navigateur), m3_captures.py (robots.txt et Crawl-delay), m3_espace_partenaire.py (Portier pour rejouer l'API
+    du tableau de bord), stockage_m3.py (base) ;
+  - m4_telechargement/ : telechargeur.py (robots.txt, User-Agent, limiteur, Retry-After, journal) et commons.py
+    (User-Agent de Commons, au plus 3 requêtes simultanées, Retry-After, journal) ;
+  - volet_cyber/telecharger_journaux.py : robots.txt, User-Agent, Retry-After, journal ;
+  - tests : test_mission1.py (les règles), test_integration_modules.py (chaque composant passe bien par le
+    module), test_m2_scrapy.py, test_m4_telechargement.py, test_volet_cyber.py.
+Ne l'utilisent pas, car ils ne contactent ni Wouri ni Commons : m5_lecture (OCR des captures déjà prises),
+volet_ia, volet_asi, optionnel_vision (modèle Ollama sur la machine).
 """
 import os
 import sqlite3
