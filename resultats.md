@@ -435,13 +435,30 @@ aucune capture de plus de 30 jours, aucune annonce retirée.
 
 | Besoin | Mise en place |
 |---|---|
-| Exécution planifiée | `vigie.timer` (03:00, `Persistent=true`) ou `crontab.txt` ; `run_vigie.sh` : un seul run à la fois (`flock`), puis purge |
-| Rotation des journaux | `logrotate-vigie` : hebdomadaire, 8 archives compressées, `copytruncate` |
+| Exécution planifiée | cron : `installer_cron.sh` (macOS ou Linux, chemin du dépôt entre guillemets) ou `vigie.timer` (systemd, Linux) ; `run_vigie.sh` : un seul run à la fois (`flock` sous Linux, verrou `mkdir` sur macOS), rotation, Vigie, purge |
+| Rotation des journaux | `volet_asi/rotation.py`, appelé par `run_vigie.sh` : une archive gzip par semaine, 8 gardées (`logrotate-vigie` reste disponible sous Linux) |
 | Sauvegarde quotidienne | `python -m volet_asi.sauvegarde` (02:30) : API backup de SQLite, `integrity_check`, gzip, 14 copies gardées |
-| Alerte en cas d'échec | `run_vigie.sh` : code de sortie non nul de `vigie.py`, étapes en échec listées depuis `executions`, courriel ou webhook (`.env`) ; `alerte --fraicheur 26` signale l'absence de collecte |
+| Alerte en cas d'échec | `run_vigie.sh` : code de sortie non nul de `vigie.py`, étapes en échec listées depuis `executions` ; envoi par webhook, courriel ou notification macOS (`.env`) ; `alerte --fraicheur 26` signale l'absence de collecte |
 
-*À relever pour la soutenance : sortie de `systemctl list-timers`, d'un `logrotate -d`, d'une restauration de
-sauvegarde et d'une alerte provoquée en arrêtant le site.*
+**Adaptation à macOS.** La soutenance a lieu sur le Mac qui héberge le site, où `systemd`, `flock` et `logrotate`
+n'existent pas. Sans adaptation, `run_vigie.sh` prenait l'absence de `flock` pour « un run est déjà en cours » et
+s'arrêtait sans rien faire ni signaler. D'autres pièges corrigés : `date -Is` refusé par macOS, `tesseract`
+introuvable dans le PATH minimal de cron, chemin du dépôt avec des espaces, script non exécutable. Tests :
+`tests/test_volet_asi_macos.py` (7 tests).
+
+**Vérifié sur le Mac de la soutenance (30/11/2026)** :
+
+| Essai | Résultat |
+|---|---|
+| Verrou : `run_vigie.sh` lancé pendant un run en cours | « un run est déjà en cours » dans `logs/vigie_planifie.log`, code 0, Vigie non relancée |
+| Sauvegarde : `python -m volet_asi.sauvegarde` | `sauvegardes/vigie-2026-11-30.db.gz`, 198 662 octets ; `integrity_check` : ok |
+| Restauration : `gunzip -c` vers un fichier à part | `integrity_check` : ok ; 149 annonces, 149 captures, 2 727 requêtes, comme la base d'origine |
+| Rotation sur une copie de `vigie.log` (133 317 octets) | `vigie.log.2026-W49.gz` (28 768 octets), journal vidé ; second passage la même semaine : rien à faire |
+| Alerte de test avec `ALERTE_NOTIFICATION=1` | écrite dans `logs/alertes.log`, notification envoyée sans erreur |
+
+*À faire pendant la soutenance : `bash volet_asi/deploy/installer_cron.sh --installer --heure HH:MM` à quelques
+minutes, puis `crontab -l` ; arrêter le site et lancer `run_vigie.sh` pour provoquer l'alerte ; retirer les
+tâches ensuite avec `--retirer`.*
 
 ## Partie optionnelle : modèle de vision local
 

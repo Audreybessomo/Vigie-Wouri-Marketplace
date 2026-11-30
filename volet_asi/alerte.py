@@ -7,11 +7,13 @@
 Toute alerte est écrite dans logs/alertes.log. Elle est en plus envoyée si le .env le permet :
   ALERTE_WEBHOOK=https://...   (Slack, Discord, ntfy : POST JSON {"text": ...})
   SMTP_HOTE, SMTP_PORT, SMTP_UTILISATEUR, SMTP_MOT_DE_PASSE, ALERTE_DE, ALERTE_A   (courriel)
+  ALERTE_NOTIFICATION=1        (macOS : notification à l'écran, sans aucun service en ligne)
 """
 import json
 import os
 import smtplib
 import sqlite3
+import subprocess
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -50,6 +52,15 @@ def alerter(sujet, message="", journal=JOURNAL_ALERTES):
                 s.send_message(m)
         except Exception as e:
             erreurs.append(f"courriel : {e}")
+    if os.environ.get("ALERTE_NOTIFICATION") == "1" and sys.platform == "darwin":
+        try:
+            # Sujet et message passés en arguments (argv) : jamais insérés dans le code AppleScript.
+            subprocess.run(["osascript", "-e", "on run argv",
+                            "-e", 'display notification (item 2 of argv) with title (item 1 of argv) sound name "Basso"',
+                            "-e", "end run", sujet, message[-200:] or sujet],
+                           check=True, capture_output=True, timeout=10)
+        except Exception as e:
+            erreurs.append(f"notification : {e}")
     return erreurs
 
 

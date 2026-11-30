@@ -1,4 +1,4 @@
-# /etc/logrotate.d/vigie  (remplacer /opt/vigie)
+# Linux seulement : /etc/logrotate.d/vigie  (remplacer /opt/vigie). Sur macOS, logrotate n'existe pas : run_vigie.sh appelle volet_asi/rotation.py.
 # copytruncate : vigie.py garde donnees/vigie.log ouvert pendant tout le run.
 /opt/vigie/logs/*.log /opt/vigie/donnees/vigie.log {
     weekly

@@ -78,9 +78,16 @@ le même jour ; le rapport signale toute table où des lignes seraient en double
 | `python -m volet_asi.purge [--appliquer]` | captures de plus de 30 jours et images des annonces retirées |
 | `python -m volet_asi.sauvegarde` | sauvegarde de la base dans `sauvegardes/` (14 gardées) |
 | `python -m volet_asi.alerte --echecs` | alerte si une étape de la dernière exécution a échoué |
+| `python -m volet_asi.rotation` | rotation des journaux : une archive compressée par semaine, 8 gardées |
+| `bash volet_asi/deploy/installer_cron.sh [--installer] [--heure HH:MM] [--retirer]` | tâches cron de la Vigie pour ce dépôt (macOS ou Linux) |
 
-Planification : `volet_asi/deploy/` (timers systemd ou crontab, `run_vigie.sh`, rotation des journaux).
-Les alertes par courriel ou webhook se règlent dans `.env` (voir `.env.example`).
+Planification : `volet_asi/deploy/`. Sur macOS (la machine de la soutenance), `installer_cron.sh` installe les
+tâches cron ; `run_vigie.sh` remplace `flock` par un verrou `mkdir` et `logrotate` par `volet_asi/rotation.py`,
+qui n'existent pas sur macOS. Il faut donner à cron l'« Accès complet au disque » (Réglages Système >
+Confidentialité et sécurité), sinon il ne peut pas ouvrir un dépôt rangé dans Documents. Sous Linux, les
+timers systemd et `logrotate-vigie` restent utilisables.
+Les alertes se règlent dans `.env` (voir `.env.example`) : webhook, courriel, ou notification à l'écran sur
+macOS (`ALERTE_NOTIFICATION=1`).
 
 ## Tests
 

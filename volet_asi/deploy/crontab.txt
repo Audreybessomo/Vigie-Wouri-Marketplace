@@ -1,4 +1,4 @@
-# crontab -e   (remplacer /opt/vigie par le chemin du dépôt)
+# Linux, à la main : crontab -e  (remplacer /opt/vigie par le chemin du dépôt). Sur macOS ou si le chemin contient des espaces : bash volet_asi/deploy/installer_cron.sh
 30 2 * * *  cd /opt/vigie && .venv/bin/python -m volet_asi.sauvegarde >> logs/sauvegarde.log 2>&1
 0  3 * * *  /opt/vigie/volet_asi/deploy/run_vigie.sh
 # garde-fou : le cron n'a peut-être rien lancé du tout (machine éteinte, site arrêté…)
