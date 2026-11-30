@@ -3,21 +3,163 @@
 Mesures et tableaux demandés par le sujet, sur le site du groupe G10. Chaque section indique la commande
 qui la reproduit.
 
+Sauf mention contraire, les mesures viennent de l'exécution complète du 30/11/2026 depuis une base vide
+(`python vigie.py --vider`), lues dans `donnees/vigie.db`.
+
 ## Mission 1 : module de collecte responsable
 
-*À compléter (mission 1).*
+Module : `m1_collecte/mission1.py`. Il n'est pas lancé seul : toutes les étapes l'importent (Scrapy, navigateur
+Playwright, téléchargeur, API Commons, journaux). Tests : `python -m pytest tests/test_mission1.py
+tests/test_integration_modules.py`.
+
+| Règle du sujet | Dans le module | Mesure sur l'exécution |
+|---|---|---|
+| User-Agent vers Wouri | `VigieWouri/1.0 (+G10; courriel)` (`user_agent_wouri`) | envoyé par toutes les étapes |
+| User-Agent vers Commons | `VigieWouri/1.0 (courriel)` (`user_agent_commons`) | envoyé par l'étape commons |
+| robots.txt lu avant la première requête | `Robots`, `lire_robots_wouri` | lu en premier par chacune des 5 étapes qui visitent le site |
+| Adresses interdites refusées | `Disallow: /recherche` et `/images/originaux/` | 0 adresse interdite demandée |
+| Crawl-delay appliqué | `Crawl-delay: 1` | au plus 60 fiches par minute |
+| Requêtes simultanées bornées | `MAX_SIMULTANEES` : 2 pour Wouri, 3 pour Commons | |
+| Retry-After respecté, 5 s sans en-tête après 429 ou 503 | `delai_retry_after`, `ATTENTE_PAR_DEFAUT` | 0 réponse 429 ou 503 reçue |
+| Identifiants dans `.env`, absent du dépôt | `charger_config` ; `.env` dans `.gitignore`, modèle `.env.example` | |
+| Chaque requête enregistrée | table `requetes(source, url, statut, octets, duree_ms, date)` | 1 378 requêtes |
+
+Les tests automatisés demandés : `test_adresse_interdite_jamais_demandee` (une adresse interdite n'est jamais
+envoyée), `test_retry_after_respecte` et `test_sans_retry_after_attend_5s` (une réponse 429 ou 503 retarde
+la requête suivante du délai indiqué, ou de 5 s), `test_limiteur_jamais_plus_de_trois_en_meme_temps`.
+
+**Requêtes enregistrées** (table `requetes`) :
+
+| Source | Type | Requêtes |
+|---|---|---|
+| Wouri | robots.txt | 5 |
+| Wouri | pages de la liste des annonces (pagination) | 13 |
+| Wouri | pages partenaires | 10 |
+| Wouri | fiches des annonces (149 par Scrapy, 149 par le navigateur) | 298 |
+| Wouri | feuilles de style et scripts chargés par le navigateur | 301 |
+| Wouri | photos (303 affichées pendant les captures, 303 téléchargées) | 606 |
+| Wouri | espace partenaire, API et journaux | 113 |
+| Commons | API (`api.php`) | 3 |
+| Commons | miniatures | 29 |
+| **Total** | statuts : 1 376 × 200, 2 × 302 (connexion) | **1 378** |
 
 ## Mission 2 : collecte des annonces
 
-*À compléter (mission 2).*
+Commande : `scrapy crawl annonces` (étape collecte de `vigie.py`). Code : `m2_collecte/` (araignée, modèles
+Pydantic, pipelines). Tests : `python -m pytest tests/test_mission2.py tests/test_m2_scrapy.py`.
+
+| Mesure | Résultat |
+|---|---|
+| Pages de la liste parcourues en suivant la pagination | 13 |
+| Annonces collectées et validées par le modèle Pydantic `Annonce` | 149 (55 neuves, 46 en bon état, 48 usées ; prix de 2 000 à 25 000 FCFA) |
+| Annonces rejetées (table `rejets`) | 0 |
+| Partenaires | 9 |
+| Adresses de photos d'annonces relevées dans le HTML (table `photos`) | 447 : la photo principale de chaque annonce, en 3 tailles (400, 800, 1 200 px) |
+| Adresses de photos des pages partenaires | 54 (18 photos en 3 tailles) |
+| Jetons de contrôle du HTML (table `controles`) | 172 (149 fiches, 13 pages de liste, 9 partenaires, la page des partenaires) |
+| Requêtes | 173, toutes en 200 ; durée 172 s |
+
+Les annonces sont enregistrées avec leur date de collecte. La contrainte `UNIQUE (id, date_collecte)` empêche
+qu'une seconde exécution le même jour crée des doublons (test `test_validation_et_enregistrement_sans_doublon`).
+
+| Partenaire | Adresse | Annonces |
+|---|---|---|
+| La Case aux Livres | Bastos, Yaoundé | 28 |
+| Librairie des Peuples | Djeleng, Bafoussam | 17 |
+| Le Grenier de la Mifi | Akwa, Douala | 16 |
+| Les Feuilles du Wouri | Bonamoussadi, Douala | 16 |
+| Bouquinerie Ndé | Bastos, Yaoundé | 16 |
+| Librairie du Plateau | Marché A, Bafoussam | 15 |
+| Pages d'Akwa | Essos, Yaoundé | 15 |
+| Librairie Mont Fébé | Kouogouo, Bafoussam | 13 |
+| Le Coin du Lecteur | Bonamoussadi, Douala | 13 |
 
 ## Mission 3 : rendu dynamique et captures
 
-*À compléter (mission 3).*
+Commandes : `python m3_rendu/m3_captures.py --toutes` et `python m3_rendu/m3_espace_partenaire.py`. Les
+annonces à capturer sont lues dans la base (dernière collecte de la mission 2). Le navigateur suit les règles
+de la mission 1 (`m3_rendu/regles.py`) : requêtes interdites bloquées, réponses journalisées, Crawl-delay
+entre deux fiches.
+
+| Mesure | Résultat |
+|---|---|
+| Navigateur | Chromium 159.0.8154.6 (Playwright) |
+| Fenêtre et facteur d'échelle (fixes) | 1 280 × 900, échelle 1 |
+| Captures du bloc de l'annonce (table `captures`) | 149, toutes avec une empreinte SHA-256 différente ; 160 s |
+| Jetons des API (table `controles`, source `api`) | 104 : 103 de l'API des photos de la galerie, 1 de l'API des statistiques |
+| Requêtes du navigateur bloquées par le robots.txt | 0 |
+
+**Photos trouvées par Scrapy et par le navigateur.** Chaque photo existe en 3 tailles (400, 800 et 1 200 px),
+donc 3 adresses par photo.
+
+| Photos des annonces | Photos | Adresses | Trouvées par |
+|---|---|---|---|
+| Photo principale de chaque annonce | 149 | 447 | Scrapy (mission 2), dans le HTML de la fiche |
+| Autres photos de la galerie | 154 | 462 | le navigateur seulement (mission 3) : le JavaScript les charge au défilement |
+| **Total (table `photos`)** | **303** | **909** | |
+
+Plus de la moitié des photos n'apparaît pas dans le HTML : sans le navigateur, elles ne seraient ni
+téléchargées ni comparées.
+
+**Espace partenaire.** Connexion avec Playwright, puis la requête de l'API interne du tableau de bord
+(`/espace/api/statistiques`) est rejouée avec un client HTTP qui reprend les cookies de la session (2 s).
+Statistiques enregistrées pour les 149 annonces du groupe G10 (table `statistiques`) : 66 845 vues,
+8 498 clics, 1 232 ajouts au panier, 654 ventes.
 
 ## Mission 4 : téléchargement des images et Wikimedia Commons
 
-*À compléter (mission 4).*
+Commandes : `python m4_telechargement/telechargeur.py --toutes`, `python m4_telechargement/analyse_images.py`,
+`python m4_telechargement/commons.py`. Le téléchargeur (asyncio et httpx2) passe par le module de la mission 1
+(robots.txt, au plus 2 requêtes simultanées, Retry-After, journal des requêtes).
+
+**Photos des annonces** (une taille par photo, 1 200 px) :
+
+| Mesure | Résultat |
+|---|---|
+| Photos téléchargées / inchangées (304) / refusées / en erreur | 303 / 0 / 0 / 0 |
+| Volume reçu ; durée | 22,37 Mo ; 302 s (1 photo par seconde, Crawl-delay) |
+| ETag enregistrés (envoyés en If-None-Match à l'exécution suivante) | 303 |
+| Contrôles avant enregistrement | type annoncé et signature des premiers octets, taille au plus 10 Mo, écriture par blocs de 64 Ko |
+| Empreintes SHA-256 et perceptuelles (dHash, 256 bits) | 303 et 303 ; 3 copies exactes (même SHA-256) |
+| Photos avec appareil et date de prise dans les EXIF | 84 |
+| Photos avec position GPS | 14 (liste dans la section volet cybersécurité) |
+| Jetons de contrôle des métadonnées (source `exif`) | 303 |
+
+Aucune réponse 304 ici, car la base était vide. La seconde exécution, avec If-None-Match, est mesurée dans le
+volet ASI.
+
+| Appareil (EXIF) | Photos |
+|---|---|
+| itel S24 | 17 |
+| Samsung Galaxy A15 | 16 |
+| TECNO CAMON 30 | 15 |
+| Infinix HOT 40 | 13 |
+| Xiaomi Redmi Note 13 | 12 |
+| Apple iPhone 12 | 11 |
+
+**Wikimedia Commons.** Catégories `Category:Douala`, `Category:Yaoundé` et `Category:Bafoussam`, interrogées
+par l'Action API. La continuation (`continue`) est suivie tant que l'API en renvoie une ; sur cette
+exécution, une requête par catégorie a suffi.
+
+| Mesure | Résultat |
+|---|---|
+| Requêtes à l'API ; miniatures téléchargées | 3 ; 29 (2,14 Mo), aucune réponse 429 |
+| Fichiers trouvés / retenus (licence autorisée) / écartés | 30 / 29 / 1 |
+| Images retenues par ville | Douala 10, Bafoussam 10, Yaoundé 9 |
+| Largeur des miniatures | 500 px (limite du sujet : 800 px) |
+| Durée | 15 s |
+
+| Licence | Images |
+|---|---|
+| CC BY-SA 4.0 | 22 |
+| CC BY-SA 3.0 | 2 |
+| Domaine public | 2 |
+| CC BY 3.0 | 1 |
+| CC BY 2.5 | 1 |
+| CC BY 2.0 | 1 |
+
+La mention de crédit de chaque image (titre, auteur, licence et son lien, page de description) est générée
+automatiquement, enregistrée dans la table `commons` (colonne `credit`) et reproduite dans le rapport.
 
 ## Mission 5 : lecture des captures
 
@@ -30,13 +172,13 @@ prétraitements (agrandi et binarisé, agrandi, binarisé) et deux modes de lect
 souvent l'emporte. Le jeton « Contrôle visuel » du bas de la capture est lu de la même façon ; comme il est
 hexadécimal, les confusions O/0, S/5, I/1 sont corrigées, et une lecture incomplète est rejetée.
 
-**Résultats sur les 149 captures du 30/11/2026** (40 s) :
+**Résultats sur les 149 captures du 30/11/2026** (28 s) :
 
 | Mesure | Résultat |
 |---|---|
 | Captures sans bandeau : prix de la page lu | 125 sur 125 (comparé au prix du HTML) |
 | Bandeaux promotionnels trouvés | 24 : 12 dessinés par la page (canvas), 12 imprimés dans la photo elle-même |
-| Bandeaux dont le prix diffère du prix saisi | 9, vérifiés un par un à l'œil sur les captures |
+| Bandeaux dont le prix diffère du prix saisi | 9, vérifiés un par un à l'œil sur les captures et confirmés par le relevé à la main |
 | Jetons « Contrôle visuel » lus | 148 sur 149 (le dernier est rejeté plutôt que deviné) |
 
 Les 12 bandeaux imprimés dans la photo n'apparaissent nulle part dans le HTML : seule la lecture de la
@@ -75,29 +217,34 @@ seuil 40 bits).
 | A0100 et A0112 | 15 |
 | A0106 et A0125 | 29 |
 
-**Taux de prix correctement lus sur l'échantillon de référence** (`m5_lecture/reference.csv`, 36 annonces
-dont les 24 à bandeau) : *à mesurer quand le groupe aura relevé à la main le prix affiché de chaque
-annonce de l'échantillon.*
+**Taux de prix correctement lus sur l'échantillon de référence** (`m5_lecture/reference.csv` : 36 annonces,
+dont les 24 à bandeau, prix affiché relevé à la main le 30/11/2026) : **36 sur 36 (100 %)**.
+Le relevé a d'abord donné un seul désaccord (A0096 : 9 500 noté, 19 500 lu par l'OCR) ; la nouvelle
+vérification de la capture a montré une erreur de recopie dans le relevé, corrigée en 19 500.
 
 ## Mission 6 : mise en production
 
 Commande : `python vigie.py` (une seule commande). Chaque étape tourne dans un processus à part ; une étape
 en échec est journalisée et n'interrompt pas les suivantes. Les tests (`python -m pytest`) s'exécutent sans
-le site : 80 tests.
+le site : 86 tests.
 
 **Durée de chaque étape** (exécution complète du 30/11/2026, depuis une base vide) :
 
 | Étape | Durée | Volume |
 |---|---|---|
 | collecte | 173 s | 149 annonces, 9 partenaires, 909 adresses de photos |
-| captures | 303 s | 149 captures |
+| captures | 160 s | 149 captures |
 | espace_partenaire | 2 s | statistiques de 149 annonces |
 | telechargement | 302 s | 303 photos |
 | analyse_images | 1 s | 303 empreintes et EXIF |
-| commons | 136 s | 29 images retenues |
-| lecture | 40 s | 149 captures lues |
+| commons | 15 s | 29 images retenues |
+| lecture | 28 s | 149 captures lues |
 | journaux | 5 s | 2 journaux |
-| **total** | **961 s** | exécution complète, code de sortie 0 |
+| **total** | **686 s** | exécution complète, code de sortie 0 |
+
+**Journal des requêtes** (table `requetes`) : toutes les missions passent par le module commun de la mission 1
+(User-Agent, robots.txt, Crawl-delay, Retry-After). Sur cette exécution : 1 378 requêtes enregistrées
+(1 346 vers le site, 32 vers l'API Commons), aucune réponse 429.
 
 ## Volet cybersécurité
 
@@ -163,8 +310,37 @@ fait une requête par minute et respecte le robots.txt. Aucun des deux n'est sig
 
 ## Volet IA
 
-*À compléter (volet pas encore attribué).*
+Commandes : `python volet_ia/comparaison_pretraitements.py` et `python volet_ia/matrice_confusion.py`, sur
+l'échantillon de référence (`m5_lecture/reference.csv`, 36 annonces dont 24 à bandeau).
+
+### Qualité de la lecture des prix selon le prétraitement
+
+| Prétraitement avant l'OCR | Prix bien lus | Taux |
+|---|---|---|
+| aucun | 35 sur 36 | 97 % |
+| agrandissement x3 | 35 sur 36 | 97 % |
+| binarisation (texte sombre en noir, le reste en blanc) | 36 sur 36 | 100 % |
+| agrandissement + binarisation | 35 sur 36 | 97 % |
+| vote des trois prétraitements précédents | 36 sur 36 | 100 % |
+
+Dans tous les cas, le bandeau est d'abord repéré par sa couleur, recadré et redressé. À taux égal, le plus
+simple est retenu : **la binarisation**, enregistrée dans `volet_ia/pretraitement_retenu.json` et utilisée
+depuis par la Vigie (mission 5). Vérification sur les 149 captures : la binarisation seule donne exactement
+les mêmes prix que le vote, en 11 s au lieu de 25 s.
+
+### Détection des annonces suspectes : matrice de confusion
+
+Vérité : prix affiché relevé à la main différent du prix saisi. Prédiction : annonce signalée par la Vigie.
+
+| | Vraiment suspecte | Vraiment conforme |
+|---|---|---|
+| Signalée par la Vigie | 9 | 0 |
+| Non signalée | 0 | 27 |
+
+**Précision : 100 %** (aucune fausse alerte) ; **rappel : 100 %** (aucune annonce suspecte manquée).
+Limite : l'échantillon est petit (36 annonces) et choisi pour contenir tous les bandeaux ; ces taux ne
+garantissent pas le même résultat sur d'autres données.
 
 ## Volet ASI
 
-*À compléter (volet pas encore attribué).*
+*À compléter (volet ASI : ntamackjoseph).*
