@@ -10,7 +10,14 @@ Ce que le sujet demande, et où c'est dans le code :
   - refuser ce qui n'est pas une image              -> verifier_entetes() + est_une_image()
   - écrire par blocs, sans tout charger en mémoire  -> client.stream() + aiter_bytes()
   - SHA-256                                         -> calculé bloc par bloc pendant l'écriture
-(Empreinte perceptuelle et EXIF : pas 2. Commons : pas 3.)
+(Empreinte perceptuelle et EXIF : analyse_images.py. Commons : pas 3.)
+ 
+Performance (rapide sans être impoli) :
+  - une seule taille par photo (la plus grande) : 3 fois moins de téléchargements ;
+  - ETag / 304 : une image inchangée ne retransite pas, le bilan affiche les Mo économisés ;
+  - asynchrone : pendant qu'une image arrive, les autres requêtes partent ; le débit reste
+    plafonné par le Crawl-delay (1 requête/s), qu'on ne contourne pas ;
+  - le bilan affiche la durée totale et par photo, pour le mesurer (volet ASI).
  
 Lancement depuis la racine du dépôt (le site doit tourner) :
     python m4_telechargement/telechargeur.py          -> 10 photos (pour tester)
@@ -173,6 +180,7 @@ async def principal(limite):
     con.executescript(SCHEMA)
     a_faire = photos_a_telecharger(con, limite)
     print(f"{len(a_faire)} photos à traiter")
+    debut = time.perf_counter()
  
     semaphore = asyncio.Semaphore(3)
     rythme = Rythme(1.0)                                 # Crawl-delay: 1 du robots.txt de Wouri
@@ -196,12 +204,21 @@ async def principal(limite):
             INSERT INTO images(url, annonce, source, chemin, etag, type, octets, sha256, statut, date)
             VALUES (?, ?, 'wouri', ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(url) DO UPDATE SET chemin=excluded.chemin, etag=excluded.etag, type=excluded.type,
-                octets=excluded.octets, sha256=excluded.sha256, statut=excluded.statut, date=excluded.date""",
+                octets=excluded.octets, statut=excluded.statut, date=excluded.date,
+                -- PERF : si le contenu a changé, on efface l'empreinte pour que analyse_images.py
+                -- la recalcule ; s'il est identique, on garde le travail déjà fait.
+                phash = CASE WHEN images.sha256 IS excluded.sha256 THEN images.phash ELSE NULL END,
+                sha256=excluded.sha256""",
             (r["url"], ligne["annonce"], r.get("chemin"), r.get("etag"), r.get("type"), r.get("octets"),
              r.get("sha256"), r["statut"], maintenant))
     con.commit()
     con.close()
+    duree = time.perf_counter() - debut
+    recus = sum(r.get("octets") or 0 for r in resultats if r["statut"] == "telechargee")
+    evites = sum(r.get("octets") or 0 for r in resultats if r["statut"] == "inchangee")
     print("Bilan :", compte)
+    print(f"Durée : {duree:.1f} s, soit {duree / max(len(a_faire), 1):.2f} s par photo")
+    print(f"Reçus : {recus / 1e6:.2f} Mo ; économisés grâce aux 304 : {evites / 1e6:.2f} Mo")
  
  
 def main():
