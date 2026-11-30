@@ -149,6 +149,12 @@ if __name__ == "__main__":
                          help="sauter une étape (option répétable)")
     args = options.parse_args()
     configurer_journal()
+    import mission1  # module commun : on vérifie le .env une fois, avant de lancer quoi que ce soit
+    try:
+        mission1.charger_config()
+    except mission1.ErreurConfig as erreur:
+        log.error("configuration : %s", erreur)
+        sys.exit(1)
     if args.vider:
         vider()
     fichier, resultats = executer(sans=args.sans)
