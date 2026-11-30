@@ -332,36 +332,53 @@ fait une requête par minute et respecte le robots.txt. Aucun des deux n'est sig
 
 ## Volet IA
 
-Commandes : `python volet_ia/comparaison_pretraitements.py` et `python volet_ia/matrice_confusion.py`, sur
-l'échantillon de référence (`m5_lecture/reference.csv`, 36 annonces dont 24 à bandeau).
+Échantillon de référence : `m5_lecture/reference.csv`, **52 annonces** dont le prix affiché a été relevé à la main
+(36 par Audrey, dont les 24 à bandeau ; 16 par Murielle, les annonces dont la photo ressemble à celle d'une autre).
+Vérité des annonces suspectes, décidée à la main : `volet_ia/suspectes.csv` (22 suspectes sur 52).
 
 ### Qualité de la lecture des prix selon le prétraitement
 
+Commande : `python volet_ia/comparaison_pretraitements.py`. Chaque prétraitement est essayé **avec le code de
+lecture de la Vigie** (bandeau repéré par sa couleur, recadré et redressé, puis OCR), comme le demande le sujet :
+
 | Prétraitement avant l'OCR | Prix bien lus | Taux |
 |---|---|---|
-| aucun | 35 sur 36 | 97 % |
-| agrandissement x3 | 35 sur 36 | 97 % |
-| binarisation (texte sombre en noir, le reste en blanc) | 36 sur 36 | 100 % |
-| agrandissement + binarisation | 35 sur 36 | 97 % |
-| vote des trois prétraitements précédents | 36 sur 36 | 100 % |
+| aucun | 51 sur 52 | 98 % |
+| agrandissement x3 | 51 sur 52 | 98 % |
+| **binarisation** (texte sombre en noir, le reste en blanc) | **52 sur 52** | **100 %** |
+| agrandissement + binarisation | 51 sur 52 | 98 % |
+| vote des trois prétraitements précédents | 52 sur 52 | 100 % |
 
-Dans tous les cas, le bandeau est d'abord repéré par sa couleur, recadré et redressé. À taux égal, le plus
-simple est retenu : **la binarisation**, enregistrée dans `volet_ia/pretraitement_retenu.json` et utilisée
-depuis par la Vigie (mission 5). Vérification sur les 149 captures : la binarisation seule donne exactement
-les mêmes prix que le vote, en 11 s au lieu de 25 s.
+À taux égal, le plus simple est retenu : **la binarisation**, enregistrée dans `volet_ia/pretraitement_retenu.json`
+et utilisée par la Vigie (mission 5). Avec « agrandissement + binarisation », la Vigie lit A0066 à 2 000 au lieu
+de 21 000 : or A0066 est une des 9 annonces à écart.
+
+Complément (Murielle, `python volet_ia/evaluer_pretraitements.py`, détail dans `volet_ia/resultats_ia.md`) : les
+mêmes prétraitements avec un OCR simple, sans repérage du bandeau par sa couleur ni redressement. Les taux y sont
+plus bas (de 83 % à 96 %, le meilleur étant « agrandissement + binarisation ») : le repérage et le redressement
+du bandeau comptent davantage que le prétraitement. Ce complément ne change pas le choix de la Vigie.
 
 ### Détection des annonces suspectes : matrice de confusion
 
-Vérité : prix affiché relevé à la main différent du prix saisi. Prédiction : annonce signalée par la Vigie.
+Commande : `python volet_ia/matrice_confusion.py` (Murielle). Prédiction : la décision de la Vigie, avec les deux
+règles du sujet (prix lu par la mission 5 différent du prix saisi, ou photo à 40 bits ou moins de la photo
+d'une autre annonce). Vérité : `volet_ia/suspectes.csv`.
 
-| | Vraiment suspecte | Vraiment conforme |
+| | Vigie : suspecte | Vigie : conforme |
 |---|---|---|
-| Signalée par la Vigie | 9 | 0 |
-| Non signalée | 0 | 27 |
+| **Vraiment suspecte** | 21 (VP) | 1 (FN) |
+| **Vraiment conforme** | 4 (FP) | 26 (VN) |
 
-**Précision : 100 %** (aucune fausse alerte) ; **rappel : 100 %** (aucune annonce suspecte manquée).
-Limite : l'échantillon est petit (36 annonces) et choisi pour contenir tous les bandeaux ; ces taux ne
-garantissent pas le même résultat sur d'autres données.
+**Précision : 84 %** (21 sur 25 alertes justifiées) ; **rappel : 95 %** (21 suspectes trouvées sur 22).
+
+- Les 4 fausses alertes sont toutes des photos : A0100 et A0112 (15 bits d'écart), A0106 et A0125 (29 bits)
+  se ressemblent assez pour passer le seuil de 40 bits, mais le relevé à la main les juge différentes. Abaisser le
+  seuil supprimerait ces alertes, au risque de manquer des copies recadrées ou retouchées.
+- La suspecte manquée, A0065, est notée suspecte dans `suspectes.csv`, alors que son prix affiché (12 000) est
+  égal au prix saisi et qu'aucune photo n'en est proche : son étiquette est à revérifier.
+
+Les 9 écarts de prix sont tous détectés, sans fausse alerte sur les prix. Limite : 52 annonces, choisies pour
+contenir tous les bandeaux et toutes les photos proches ; ces taux ne valent pas forcément pour d'autres données.
 
 ## Volet ASI
 

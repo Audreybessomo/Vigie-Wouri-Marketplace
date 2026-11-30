@@ -6,9 +6,10 @@ commun (m5_lecture/reference.csv, voir reference_commune.py) et on le compare au
 correctement lus, et le temps moyen par capture.
  
 Résultats :
-  - volet_ia/resultats_ia.md : le tableau (à recopier dans resultats.md du groupe) et les erreurs ;
-  - volet_ia/pretraitement_retenu.json : le gagnant, lu par ocr_prix.py ET par la M5
-    (m5_lecture/lecture_prix.py) ; en cas d'égalité de taux, le plus rapide l'emporte.
+  - volet_ia/resultats_ia.md : le tableau (à recopier dans resultats.md du groupe) et les erreurs.
+Ce script mesure l'OCR simple de ocr_prix.py. Le prétraitement utilisé par la Vigie est choisi par
+comparaison_pretraitements.py, avec le code de lecture de la Vigie, et enregistré dans
+pretraitement_retenu.json : ce script ne modifie plus ce fichier.
  
 Lancement depuis la racine du dépôt :
     python volet_ia/evaluer_pretraitements.py
@@ -16,7 +17,7 @@ Lancement depuis la racine du dépôt :
 import time
 from pathlib import Path
  
-from ocr_prix import PRETRAITEMENTS, ecrire_retenu, lire_prix
+from ocr_prix import PRETRAITEMENTS, lire_prix
 from reference_commune import REFERENCE, charger_reference
  
 RAPPORT = Path("volet_ia/resultats_ia.md")
@@ -40,19 +41,21 @@ def main():
         print(f"  {p:15} {justes}/{len(reference)} = {taux:.0%}  ({duree:.2f} s par capture)")
  
     gagnant = max(resultats, key=lambda r: (r["taux"], -r["duree"]))
-    fichier = ecrire_retenu(gagnant["nom"], gagnant["taux"], len(reference))
-    print(f"Meilleur prétraitement : {gagnant['nom']} -> écrit dans {fichier}")
+    print(f"Meilleur avec ce code d'OCR : {gagnant['nom']} "
+          f"(le choix de la Vigie se fait avec volet_ia/comparaison_pretraitements.py)")
  
     lignes = ["# Volet IA : qualité de la lecture des prix", "",
               f"Échantillon : {len(reference)} annonces de `{REFERENCE.as_posix()}` (prix relevés à la main).", "",
               "| Prétraitement | Prix bien lus | Taux | Temps moyen par capture |",
               "|---|---|---|---|"]
     for r in resultats:
-        marque = " **(retenu)**" if r is gagnant else ""
+        marque = " **(meilleur ici)**" if r is gagnant else ""
         lignes.append(f"| {r['nom']}{marque} | {r['justes']}/{len(reference)} | {r['taux']:.0%} | {r['duree']:.2f} s |")
     lignes += ["", "brut = capture entière ; les autres recadrent d'abord sur le bandeau (ou la colonne du prix), "
                "puis : aucun = rien de plus ; agrandi = ×3 ; binarise = noir et blanc ; "
                "agrandi_binarise = les deux. Noms identiques à ceux de la M5.", "",
+               "Ce tableau mesure l'OCR simple de `volet_ia/ocr_prix.py`. Le prétraitement utilisé par la Vigie "
+               "est choisi avec son propre code de lecture : `python volet_ia/comparaison_pretraitements.py`.", "",
                "## Erreurs de lecture", ""]
     for r in resultats:
         if r["erreurs"]:

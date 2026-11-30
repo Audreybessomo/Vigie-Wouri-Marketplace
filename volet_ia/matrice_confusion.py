@@ -3,7 +3,7 @@
 Sur l'échantillon de référence, on compare :
   - la VÉRITÉ, décidée à la main par le groupe : volet_ia/suspectes.csv (preparer_suspectes.py) ;
   - la DÉCISION DE LA VIGIE, prise automatiquement, avec les deux règles du sujet :
-      1. le prix lu par l'OCR (prétraitement retenu) diffère du prix saisi ;
+      1. le prix lu par la Vigie (table verifications de la M5, prétraitement retenu) diffère du prix saisi ;
       2. une photo de l'annonce est presque identique à celle d'une autre annonce (empreinte M4).
  
               | Vigie : suspecte | Vigie : conforme
@@ -26,7 +26,7 @@ from pathlib import Path
  
 from dotenv import load_dotenv
  
-from ocr_prix import lire_prix, pretraitement_retenu
+from ocr_prix import pretraitement_retenu
 from reference_commune import SUSPECTES, charger_reference
  
 load_dotenv()
@@ -48,6 +48,12 @@ def prix_saisis_en_base(con):
         return {}
  
  
+def prix_lus_par_la_vigie(con):
+    """Prix affiché lu par la Vigie (M5, prétraitement retenu), à sa dernière vérification de chaque annonce."""
+    return dict(con.execute("SELECT annonce, prix_lu FROM verifications v WHERE date = "
+                            "(SELECT MAX(date) FROM verifications w WHERE w.annonce = v.annonce)"))
+
+
 def annonces_photo_copiee(con):
     """Annonces dont une photo est à moins de SEUIL_PHOTO bits d'une photo d'une AUTRE annonce."""
     lignes = con.execute("SELECT annonce, phash FROM images "
@@ -68,20 +74,22 @@ def main():
  
     con = sqlite3.connect(CHEMIN_BASE)
     saisis = prix_saisis_en_base(con)
-    copiees = annonces_photo_copiee(con)
-    con.close()
     if not saisis:
         raise SystemExit("Table verifications vide ou absente : lancer d'abord la M5 (prix saisis).")
+    lus = prix_lus_par_la_vigie(con)  # la décision évaluée est celle de la Vigie, pas une nouvelle lecture
+    copiees = annonces_photo_copiee(con)
+    con.close()
     origine = "table verifications (M5)"
     pretraitement = pretraitement_retenu()
-    print(f"{len(reference)} annonces ; prix saisi lu dans : {origine} ; prétraitement OCR : {pretraitement}")
+    print(f"{len(reference)} annonces ; prix saisi et prix lu par la Vigie : {origine} ; "
+          f"prétraitement retenu : {pretraitement}")
  
     vp = fp = fn = vn = 0
     erreurs = []
     for l in reference:
         annonce = l["annonce"]
         prix_saisi = saisis.get(annonce)
-        prix_lu, _ = lire_prix(l["capture"], pretraitement)
+        prix_lu = lus.get(annonce)
         raisons = []
         if prix_lu is not None and prix_saisi is not None and prix_lu != prix_saisi:
             raisons.append(f"prix lu {prix_lu} ≠ saisi {prix_saisi}")
@@ -108,7 +116,7 @@ def main():
  
     texte = ["", "## Détection des annonces suspectes : matrice de confusion", "",
              f"Échantillon : {len(reference)} annonces ; vérité = `volet_ia/suspectes.csv` rempli à la main ; "
-             f"prix saisi : {origine} ; OCR avec le prétraitement « {pretraitement} » ; "
+             f"prix saisi et prix lu par la Vigie : {origine}, prétraitement retenu « {pretraitement} » ; "
              f"photo copiée = empreinte à {SEUIL_PHOTO} bits ou moins (sur 256).", "",
              "| | Vigie : suspecte | Vigie : conforme |", "|---|---|---|",
              f"| **Vraiment suspecte** | {vp} (VP) | {fn} (FN) |",

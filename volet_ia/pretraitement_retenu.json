@@ -1,8 +1,10 @@
 {
-  "pretraitement": "agrandi_binarise",
+  "pretraitement": "binarise",
   "methodes": [
-    "agrandi_binarise"
+    "binarise"
   ],
-  "taux": 0.9808,
-  "echantillon": 52
+  "taux": 1.0,
+  "echantillon": 52,
+  "mesure": "lecture de la Vigie (m5_lecture/lecture_prix.py)",
+  "date": "2026-11-30"
 }
