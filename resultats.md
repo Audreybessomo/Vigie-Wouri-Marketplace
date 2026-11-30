@@ -455,10 +455,20 @@ introuvable dans le PATH minimal de cron, chemin du dépôt avec des espaces, sc
 | Restauration : `gunzip -c` vers un fichier à part | `integrity_check` : ok ; 149 annonces, 149 captures, 2 727 requêtes, comme la base d'origine |
 | Rotation sur une copie de `vigie.log` (133 317 octets) | `vigie.log.2026-W49.gz` (28 768 octets), journal vidé ; second passage la même semaine : rien à faire |
 | Alerte de test avec `ALERTE_NOTIFICATION=1` | écrite dans `logs/alertes.log`, notification envoyée sans erreur |
+| Tâches installées par `installer_cron.sh --installer` | `crontab -l` : sauvegarde 02:30, Vigie (heure choisie), contrôle de fraîcheur 08:00 |
+| 1er lancement par cron (15:19) | refusé par macOS : « Operation not permitted » (courrier de cron dans `/var/mail`) ; corrigé en donnant à `/usr/sbin/cron` l'accès complet au disque |
+| 2e lancement par cron (15:25) | rotation faite, 7 étapes réussies, **lecture en échec** ; l'alerte « Vigie : étapes en échec » a été écrite toute seule, la purge n'a rien supprimé |
+| Alerte lancée par cron (15:37) | écrite dans `logs/alertes.log`, aucune erreur d'envoi |
+| 3e lancement par cron (15:40), après correction | 8 étapes réussies, code de sortie 0, 734 s ; 140 annonces conformes et 9 écarts, comme depuis le terminal |
 
-*À faire pendant la soutenance : `bash volet_asi/deploy/installer_cron.sh --installer --heure HH:MM` à quelques
-minutes, puis `crontab -l` ; arrêter le site et lancer `run_vigie.sh` pour provoquer l'alerte ; retirer les
-tâches ensuite avec `--retirer`.*
+**Panne révélée par la planification.** Sous cron, la variable `TMPDIR` n'est pas définie : pytesseract écrivait
+son image temporaire dans `/tmp`, et tesseract n'arrivait pas à l'ouvrir (l'erreur, qui contenait les octets de
+l'image, apparaissait comme un `UnicodeDecodeError`). Depuis le terminal, tout marchait : seule l'exécution
+planifiée pouvait montrer le problème, et c'est l'alerte qui l'a signalé. `run_vigie.sh` reprend désormais le
+dossier temporaire de l'utilisateur (`getconf DARWIN_USER_TEMP_DIR`).
+
+*Pendant la soutenance : `crontab -l` pour montrer les tâches ; arrêter le site et lancer `run_vigie.sh` pour
+provoquer une alerte ; `installer_cron.sh --retirer` retire les tâches.*
 
 ## Partie optionnelle : modèle de vision local
 

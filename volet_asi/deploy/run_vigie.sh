@@ -6,6 +6,10 @@ cd "$(dirname "$0")/../.."                      # racine du dépôt
 mkdir -p logs sauvegardes
 # cron démarre avec un PATH minimal : sans ces dossiers, tesseract (installé par Homebrew sur macOS) est introuvable
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+# cron ne définit pas non plus TMPDIR : pytesseract écrit alors son image dans /tmp, et tesseract n'arrive pas à
+# l'ouvrir (échec de la lecture des captures constaté sous cron le 30/11/2026). On reprend le dossier temporaire
+# de l'utilisateur, comme dans une session normale (macOS seulement ; ailleurs getconf échoue et rien ne change).
+if [ -z "${TMPDIR:-}" ] && T="$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null)"; then export TMPDIR="$T"; fi
 PY="${VIGIE_PYTHON:-.venv/bin/python}"          # interpréteur du venv (Scrapy, Playwright, Pillow…)
 [ -x "$PY" ] || PY=python3
 horodatage() { date '+%Y-%m-%dT%H:%M:%S%z'; }   # « date -Is » n'existe pas sur macOS

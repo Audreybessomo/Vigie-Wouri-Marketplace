@@ -82,6 +82,12 @@ def collecte_trop_ancienne(base, heures):
     return d is None or datetime.fromisoformat(d) < datetime.now(timezone.utc) - timedelta(hours=heures)
 
 
+def envoyer(sujet, message=""):
+    """alerter(), puis affiche les envois ratés : sous cron, ils arrivent dans le courrier local (/var/mail)."""
+    for erreur in alerter(sujet, message):
+        print(f"alerte non envoyée par {erreur}", file=sys.stderr)
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args[:1] == ["--echecs"]:
@@ -89,11 +95,11 @@ if __name__ == "__main__":
         if echecs:
             sujet = "Vigie : échec de la collecte" if any(e == "collecte" for e, _ in echecs) \
                 else "Vigie : étapes en échec"
-            alerter(sujet, "\n".join(f"- {e} : {m}" for e, m in echecs))
+            envoyer(sujet, "\n".join(f"- {e} : {m}" for e, m in echecs))
             sys.exit(1)
     elif args[:1] == ["--fraicheur"]:
         if collecte_trop_ancienne(BASE, float(args[1])):
-            alerter("Vigie : aucune collecte récente", f"Aucune requête vers Wouri depuis {args[1]} h")
+            envoyer("Vigie : aucune collecte récente", f"Aucune requête vers Wouri depuis {args[1]} h")
             sys.exit(1)
     elif args:
-        alerter(args[0], args[1] if len(args) > 1 else "")
+        envoyer(args[0], args[1] if len(args) > 1 else "")
