@@ -1,0 +1,8 @@
+{
+  "pretraitement": "agrandi_binarise",
+  "methodes": [
+    "agrandi_binarise"
+  ],
+  "taux": 0.9808,
+  "echantillon": 52
+}
